@@ -4,13 +4,11 @@ namespace Tests\Feature\Modules\Inventory;
 
 use App\Base\Context\ScopeContext;
 use App\Base\Context\TenantContext;
-use App\Modules\Inventory\Models\InvLocation;
-use App\Modules\Inventory\Models\InvStockBalance;
-use App\Modules\Inventory\Models\InvWarehouse;
 use App\Modules\Inventory\Services\InventoryService;
 use App\Modules\ProductCatalog\Models\ProductTemplate;
 use App\Modules\ProductCatalog\Models\ProductVariant;
 use App\Modules\SaasPlatform\Models\Tenant;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
@@ -38,6 +36,8 @@ class InventoryReservationW1Test extends TestCase
         app()->instance('current_tenant_id', $this->tenant->tenant_id);
         ScopeContext::resetInstance();
 
+        DB::statement("SELECT set_config('app.current_tenant_id', ?, false)", [$this->tenant->tenant_id]);
+
         $templateId = (string) Str::uuid();
         $this->variantId = (string) Str::uuid();
 
@@ -60,44 +60,31 @@ class InventoryReservationW1Test extends TestCase
             'row_version' => 1,
         ]);
 
-        $this->warehouseId = (string) Str::uuid();
-        $this->locationId = (string) Str::uuid();
+        $service = app(InventoryService::class);
 
-        InvWarehouse::withoutGlobalScopes()->create([
-            'warehouse_id' => $this->warehouseId,
-            'tenant_id' => $this->tenant->tenant_id,
+        $wh = $service->createWarehouse([
             'company_id' => $this->companyId,
-            'branch_id' => $this->companyId,
-            'code' => 'WH-R',
+            'code' => 'WH-R-'.Str::random(4),
             'name' => 'انبار رزرو',
-            'status' => 1,
-            'is_active' => true,
-            'row_version' => 1,
         ]);
+        $this->warehouseId = $wh->warehouse_id;
 
-        InvLocation::withoutGlobalScopes()->create([
-            'location_id' => $this->locationId,
-            'tenant_id' => $this->tenant->tenant_id,
-            'warehouse_id' => $this->warehouseId,
+        $loc = $service->createLocation($this->warehouseId, [
             'code' => 'A1',
             'name' => 'قفسه',
-            'status' => 1,
-            'is_active' => true,
-            'row_version' => 1,
         ]);
+        $this->locationId = $loc->location_id;
 
-        InvStockBalance::withoutGlobalScopes()->create([
-            'stock_balance_id' => (string) Str::uuid(),
-            'tenant_id' => $this->tenant->tenant_id,
+        $service->postMovement([
             'company_id' => $this->companyId,
-            'warehouse_id' => $this->warehouseId,
-            'location_id' => $this->locationId,
-            'item_id' => null,
-            'product_variant_id' => $this->variantId,
-            'quantity_on_hand' => 50,
-            'quantity_reserved' => 0,
-            'updated_at' => now(),
-            'row_version' => 1,
+            'movement_type' => 4,
+            'notes' => 'seed stock',
+            'lines' => [[
+                'product_variant_id' => $this->variantId,
+                'qty' => 50,
+                'to_warehouse_id' => $this->warehouseId,
+                'to_location_id' => $this->locationId,
+            ]],
         ]);
     }
 
@@ -111,6 +98,8 @@ class InventoryReservationW1Test extends TestCase
     #[Test]
     public function reserve_for_sales_order_increases_quantity_reserved(): void
     {
+        DB::statement("SELECT set_config('app.current_tenant_id', ?, false)", [$this->tenant->tenant_id]);
+
         $service = app(InventoryService::class);
         $soId = (string) Str::uuid();
 
