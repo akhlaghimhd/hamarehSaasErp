@@ -32,7 +32,7 @@ class SalesInvoiceService
 
     public const STATUS_VOIDED = 5;
 
-    public const STATUS_APPROVED = 6;
+    // STATUS_PENDING_APPROVAL = 6, STATUS_APPROVED = 7 from SalesInvoiceWorkflowSupport
 
     public function __construct(
         private readonly CreditLimitService $creditLimitService,
