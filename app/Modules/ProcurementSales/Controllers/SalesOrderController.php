@@ -21,7 +21,7 @@ class SalesOrderController extends Controller
 
         $itemsDto = array_map(function ($item) {
             return new SalesOrderItemDTO(
-                itemId: $item['item_id'],
+                itemId: $item['item_id'] ?? null,
                 quantity: (float) $item['quantity'],
                 unitPrice: (float) $item['unit_price'],
                 discountAmount: (float) ($item['discount_amount'] ?? 0),
@@ -29,6 +29,7 @@ class SalesOrderController extends Controller
                 uomCode: $item['uom_code'] ?? null,
                 lineNumber: (int) ($item['line_number'] ?? 1),
                 description: $item['description'] ?? null,
+                productVariantId: $item['product_variant_id'] ?? null,
             );
         }, $validated['items']);
 
@@ -39,13 +40,15 @@ class SalesOrderController extends Controller
             deliveryDate: $validated['delivery_date'] ?? null,
             warehouseId: $validated['warehouse_id'] ?? null,
             items: $itemsDto,
+            companyId: $validated['company_id'] ?? null,
         );
 
         $salesOrder = $this->salesOrderService->createSalesOrder($dto);
 
         return response()->json([
-            'message' => 'Sales order created successfully.',
-            'data'    => $salesOrder,
+            'status' => 'success',
+            'message' => 'سفارش فروش ایجاد شد.',
+            'data' => $salesOrder,
         ], 201);
     }
 
@@ -53,7 +56,7 @@ class SalesOrderController extends Controller
     {
         $order = $this->salesOrderService->getById($id);
 
-        return response()->json(['data' => $order]);
+        return response()->json(['status' => 'success', 'data' => $order]);
     }
 
     public function confirm(string $id): JsonResponse
@@ -61,8 +64,9 @@ class SalesOrderController extends Controller
         $order = $this->salesOrderService->confirm($id);
 
         return response()->json([
-            'message' => 'Sales order confirmed; stock reservation event published.',
-            'data'    => $order,
+            'status' => 'success',
+            'message' => 'سفارش تأیید شد؛ رویداد رزرو موجودی منتشر شد.',
+            'data' => $order,
         ]);
     }
 }

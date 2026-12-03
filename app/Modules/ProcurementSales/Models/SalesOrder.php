@@ -13,13 +13,16 @@ class SalesOrder extends Model
     use HasFactory, HasUuids, SoftDeletes, TenantScoped;
 
     protected $table = 'sales_orders';
+
     protected $primaryKey = 'sales_order_id';
 
     public $incrementing = false;
+
     protected $keyType = 'string';
 
     protected $fillable = [
         'tenant_id',
+        'company_id',
         'order_number',
         'customer_id',
         'quotation_id',
@@ -39,14 +42,14 @@ class SalesOrder extends Model
     ];
 
     protected $casts = [
-        'order_date'      => 'date',
-        'delivery_date'   => 'date',
+        'order_date' => 'date',
+        'delivery_date' => 'date',
         'subtotal_amount' => 'decimal:4',
-        'tax_amount'      => 'decimal:4',
+        'tax_amount' => 'decimal:4',
         'discount_amount' => 'decimal:4',
-        'total_amount'    => 'decimal:4',
-        'status'          => 'integer',
-        'row_version'     => 'integer',
+        'total_amount' => 'decimal:4',
+        'status' => 'integer',
+        'row_version' => 'integer',
     ];
 
     public function items()
