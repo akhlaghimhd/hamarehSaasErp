@@ -8,11 +8,25 @@ use App\Modules\ProcurementSales\DTOs\SalesOrderItemDTO;
 use App\Modules\ProcurementSales\Requests\CreateSalesOrderRequest;
 use App\Modules\ProcurementSales\Services\SalesOrderService;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 
 class SalesOrderController extends Controller
 {
     public function __construct(private readonly SalesOrderService $salesOrderService)
     {
+    }
+
+    public function index(Request $request): JsonResponse
+    {
+        $orders = $this->salesOrderService->listOrders(
+            $request->query('company_id'),
+            (int) $request->query('limit', 50),
+        );
+
+        return response()->json([
+            'status' => 'success',
+            'data' => $orders,
+        ]);
     }
 
     public function store(CreateSalesOrderRequest $request): JsonResponse
