@@ -4,7 +4,11 @@ namespace Tests\Feature\Modules\ProcurementSales;
 
 use App\Base\Context\ScopeContext;
 use App\Base\Context\TenantContext;
+use App\Modules\IdentityCore\Models\TenantPermission;
+use App\Modules\IdentityCore\Models\TenantRole;
+use App\Modules\IdentityCore\Models\TenantRolePermission;
 use App\Modules\IdentityCore\Models\TenantUser;
+use App\Modules\IdentityCore\Models\TenantUserRole;
 use App\Modules\IdentityCore\Models\User;
 use App\Modules\ProductCatalog\Models\ProductTemplate;
 use App\Modules\ProductCatalog\Models\ProductVariant;
@@ -44,6 +48,37 @@ class SalesOrderVariantW0Test extends TestCase
             'tenant_id' => $this->tenant->tenant_id,
             'user_id' => $this->user->user_id,
             'status' => 1,
+        ]);
+
+        $role = TenantRole::factory()->create([
+            'tenant_id' => $this->tenant->tenant_id,
+            'code' => 'so-create',
+            'name' => 'SO Create',
+            'status' => 1,
+        ]);
+
+        $perm = TenantPermission::create([
+            'tenant_permission_id' => (string) Str::uuid(),
+            'tenant_id' => $this->tenant->tenant_id,
+            'code' => 'procurement.sales-order.create',
+            'name' => 'Create sales order',
+            'module_name' => 'ProcurementSales',
+            'action_type' => 'CREATE',
+            'status' => 1,
+        ]);
+
+        TenantRolePermission::create([
+            'tenant_role_permission_id' => (string) Str::uuid(),
+            'tenant_id' => $this->tenant->tenant_id,
+            'tenant_role_id' => $role->tenant_role_id,
+            'tenant_permission_id' => $perm->tenant_permission_id,
+        ]);
+
+        TenantUserRole::create([
+            'tenant_user_role_id' => (string) Str::uuid(),
+            'tenant_id' => $this->tenant->tenant_id,
+            'user_id' => $this->user->user_id,
+            'tenant_role_id' => $role->tenant_role_id,
         ]);
 
         $this->token = $this->user->createToken(
@@ -95,11 +130,7 @@ class SalesOrderVariantW0Test extends TestCase
         $currencyId = (string) Str::uuid();
         $customerId = (string) Str::uuid();
 
-        $response = $this->withHeaders([
-            'Authorization' => 'Bearer '.$this->token,
-            'X-Tenant-ID' => $this->tenant->tenant_id,
-            'Accept' => 'application/json',
-        ])->postJson('/api/v1/procurement-sales/sales-orders', [
+        $payload = [
             'company_id' => $this->companyId,
             'customer_id' => $customerId,
             'currency_id' => $currencyId,
@@ -110,26 +141,20 @@ class SalesOrderVariantW0Test extends TestCase
                 'unit_price' => 1000,
                 'uom_code' => 'EA',
             ]],
-        ]);
+        ];
 
-        // Route may be sales-orders under different prefix; assert not 404 hard-fail on auth
+        $headers = [
+            'Authorization' => 'Bearer '.$this->token,
+            'X-Tenant-ID' => $this->tenant->tenant_id,
+            'Accept' => 'application/json',
+        ];
+
+        $response = $this->withHeaders($headers)
+            ->postJson('/api/v1/procurement-sales/sales-orders', $payload);
+
         if ($response->status() === 404) {
-            $response = $this->withHeaders([
-                'Authorization' => 'Bearer '.$this->token,
-                'X-Tenant-ID' => $this->tenant->tenant_id,
-                'Accept' => 'application/json',
-            ])->postJson('/api/v1/sales/orders', [
-                'company_id' => $this->companyId,
-                'customer_id' => $customerId,
-                'currency_id' => $currencyId,
-                'order_date' => now()->toDateString(),
-                'items' => [[
-                    'product_variant_id' => $this->variantId,
-                    'quantity' => 3,
-                    'unit_price' => 1000,
-                    'uom_code' => 'EA',
-                ]],
-            ]);
+            $response = $this->withHeaders($headers)
+                ->postJson('/api/v1/sales-orders', $payload);
         }
 
         $response->assertStatus(201);
