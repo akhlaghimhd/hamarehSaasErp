@@ -3,6 +3,8 @@
 namespace App\Modules\Manufacturing\Services;
 
 use App\Base\Context\TenantContext;
+use App\Modules\Inventory\Models\InvLocation;
+use App\Modules\Inventory\Models\InvMovement;
 use App\Modules\Inventory\Services\InventoryService;
 use App\Modules\Manufacturing\Models\MfgBom;
 use App\Modules\Manufacturing\Models\MfgBomComponent;
@@ -109,11 +111,6 @@ class ManufacturingService
         ]);
     }
 
-    /**
-     * Release PO and reserve BOM components (qty * planned) from warehouse.
-     *
-     * @param  array{warehouse_id?: string}  $options
-     */
     public function releaseProductionOrder(string $id, array $options = []): MfgProductionOrder
     {
         return DB::transaction(function () use ($id, $options) {
@@ -155,13 +152,77 @@ class ManufacturingService
                     'sales_order_id' => $order->production_order_id,
                     'lines' => $lines,
                 ]);
-                // note: source_document_type remains sales_order in reservation table for W1;
-                // W2 can add production_order source type.
             }
 
             $order->update([
                 'status' => MfgProductionOrder::STATUS_RELEASED,
                 'warehouse_id' => $warehouseId,
+                'row_version' => ((int) ($order->row_version ?? 1)) + 1,
+            ]);
+
+            return $order->fresh();
+        });
+    }
+
+    /**
+     * Complete MO: consume reserved components; receipt finished_variant_id qty.
+     *
+     * @param  array{qty_completed?: float, location_id?: string}  $options
+     */
+    public function completeProductionOrder(string $id, array $options = []): MfgProductionOrder
+    {
+        return DB::transaction(function () use ($id, $options) {
+            $order = MfgProductionOrder::where('production_order_id', $id)->lockForUpdate()->firstOrFail();
+
+            $status = (int) $order->status;
+            if ($status !== MfgProductionOrder::STATUS_RELEASED && $status !== MfgProductionOrder::STATUS_IN_PROGRESS) {
+                throw new \InvalidArgumentException('فقط سفارش منتشرشده/در جریان قابل تکمیل است.');
+            }
+
+            if (empty($order->warehouse_id) || empty($order->finished_variant_id)) {
+                throw new \InvalidArgumentException('warehouse_id و finished_variant_id الزامی است.');
+            }
+
+            $qty = isset($options['qty_completed'])
+                ? (float) $options['qty_completed']
+                : (float) $order->planned_quantity;
+
+            if ($qty <= 0) {
+                throw new \InvalidArgumentException('مقدار تکمیل باید مثبت باشد.');
+            }
+
+            $this->inventoryService->consumeReservationsForDocument(
+                $order->production_order_id,
+                (string) $order->company_id
+            );
+
+            $locationId = $options['location_id'] ?? null;
+            if (! $locationId) {
+                $locationId = InvLocation::where('warehouse_id', $order->warehouse_id)
+                    ->orderBy('code')
+                    ->value('location_id');
+            }
+            if (! $locationId) {
+                throw new \InvalidArgumentException('موقعیت انبار برای ورود محصول نهایی الزامی است.');
+            }
+
+            $this->inventoryService->postMovement([
+                'company_id' => $order->company_id,
+                'movement_type' => InvMovement::TYPE_RECEIPT,
+                'source_document_type' => 'production_order',
+                'source_document_id' => $order->production_order_id,
+                'notes' => 'FG '.$order->order_number,
+                'lines' => [[
+                    'product_variant_id' => $order->finished_variant_id,
+                    'qty' => $qty,
+                    'to_warehouse_id' => $order->warehouse_id,
+                    'to_location_id' => $locationId,
+                ]],
+            ]);
+
+            $order->update([
+                'status' => MfgProductionOrder::STATUS_COMPLETED,
+                'produced_quantity' => $qty,
                 'row_version' => ((int) ($order->row_version ?? 1)) + 1,
             ]);
 

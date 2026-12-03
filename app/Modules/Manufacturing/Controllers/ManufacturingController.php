@@ -30,12 +30,10 @@ class ManufacturingController extends Controller
             'components.*.sort_order' => ['nullable', 'integer'],
         ]);
 
-        $bom = $this->service->createBom($data);
-
         return response()->json([
             'status' => 'success',
             'message' => 'BOM ایجاد شد.',
-            'data' => $bom,
+            'data' => $this->service->createBom($data),
         ], 201);
     }
 
@@ -48,12 +46,10 @@ class ManufacturingController extends Controller
             'is_active' => ['sometimes', 'boolean'],
         ]);
 
-        $wc = $this->service->createWorkCenter($data);
-
         return response()->json([
             'status' => 'success',
             'message' => 'مرکز کار ایجاد شد.',
-            'data' => $wc,
+            'data' => $this->service->createWorkCenter($data),
         ], 201);
     }
 
@@ -70,12 +66,10 @@ class ManufacturingController extends Controller
             'source_document_id' => ['nullable', 'uuid'],
         ]);
 
-        $order = $this->service->createProductionOrder($data);
-
         return response()->json([
             'status' => 'success',
             'message' => 'سفارش تولید ایجاد شد.',
-            'data' => $order,
+            'data' => $this->service->createProductionOrder($data),
         ], 201);
     }
 
@@ -94,6 +88,26 @@ class ManufacturingController extends Controller
         return response()->json([
             'status' => 'success',
             'message' => 'سفارش تولید منتشر و مواد رزرو شد.',
+            'data' => $order,
+        ]);
+    }
+
+    public function completeProductionOrder(string $id, Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'qty_completed' => ['nullable', 'numeric', 'gt:0'],
+            'location_id' => ['nullable', 'uuid'],
+        ]);
+
+        try {
+            $order = $this->service->completeProductionOrder($id, $data);
+        } catch (\InvalidArgumentException $e) {
+            throw new ConflictHttpException($e->getMessage());
+        }
+
+        return response()->json([
+            'status' => 'success',
+            'message' => 'سفارش تولید تکمیل شد؛ مواد مصرف و محصول نهایی وارد موجودی شد.',
             'data' => $order,
         ]);
     }

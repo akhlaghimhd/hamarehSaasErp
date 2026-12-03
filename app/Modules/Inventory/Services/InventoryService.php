@@ -13,7 +13,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /**
- * Inventory W0+W1 — stock core + reservations against SO.
+ * Inventory W0+W1 — stock core + reservations + consume reservations.
  */
 class InventoryService
 {
@@ -227,12 +227,6 @@ class InventoryService
         });
     }
 
-    /**
-     * INV-W1 — reserve stock for confirmed sales order lines (product_variant_id preferred).
-     *
-     * @param  array{company_id?: ?string, warehouse_id: string, location_id?: ?string, sales_order_id: string, lines: array<int, array{product_variant_id?: ?string, item_id?: ?string, quantity: float|string, line_id?: ?string}>}  $payload
-     * @return list<InvStockReservation>
-     */
     public function reserveForSalesOrder(array $payload): array
     {
         $tenantId = TenantContext::getInstance()->getTenantId();
@@ -252,7 +246,6 @@ class InventoryService
             foreach ($lines as $line) {
                 $variantId = $line['product_variant_id'] ?? null;
                 if (! $variantId) {
-                    // legacy item_id only — skip reservation until mapped
                     continue;
                 }
                 $qty = (float) $line['quantity'];
@@ -317,6 +310,52 @@ class InventoryService
             }
 
             return $created;
+        });
+    }
+
+    /**
+     * Consume active reservations for a document: decrease on_hand and reserved; mark consumed.
+     */
+    public function consumeReservationsForDocument(string $sourceDocumentId, string $companyId): void
+    {
+        DB::transaction(function () use ($sourceDocumentId, $companyId) {
+            $rows = InvStockReservation::query()
+                ->where('source_document_id', $sourceDocumentId)
+                ->where('status', InvStockReservation::STATUS_ACTIVE)
+                ->lockForUpdate()
+                ->get();
+
+            foreach ($rows as $res) {
+                $balance = InvStockBalance::query()
+                    ->where('warehouse_id', $res->warehouse_id)
+                    ->where('location_id', $res->location_id)
+                    ->where('product_variant_id', $res->product_variant_id)
+                    ->lockForUpdate()
+                    ->first();
+
+                if (! $balance) {
+                    throw new \InvalidArgumentException('موجودی برای مصرف رزرو یافت نشد.');
+                }
+
+                $qty = (float) $res->qty_reserved;
+                $newOnHand = (float) $balance->quantity_on_hand - $qty;
+                $newReserved = (float) $balance->quantity_reserved - $qty;
+                if ($newOnHand < -0.00005 || $newReserved < -0.00005) {
+                    throw new \InvalidArgumentException('موجودی/رزرو کافی برای مصرف نیست.');
+                }
+
+                $balance->update([
+                    'quantity_on_hand' => $newOnHand,
+                    'quantity_reserved' => max(0, $newReserved),
+                    'updated_at' => now(),
+                    'row_version' => ((int) ($balance->row_version ?? 1)) + 1,
+                ]);
+
+                $res->update([
+                    'status' => InvStockReservation::STATUS_CONSUMED,
+                    'row_version' => ((int) ($res->row_version ?? 1)) + 1,
+                ]);
+            }
         });
     }
 

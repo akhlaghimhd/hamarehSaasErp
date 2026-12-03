@@ -12,4 +12,6 @@ Route::middleware(['auth:sanctum', 'tenant.context', 'load.scopes'])->group(func
         ->middleware('permission:mfg.production.create');
     Route::post('production-orders/{id}/release', [ManufacturingController::class, 'releaseProductionOrder'])
         ->middleware('permission:mfg.production.release');
+    Route::post('production-orders/{id}/complete', [ManufacturingController::class, 'completeProductionOrder'])
+        ->middleware('permission:mfg.production.release');
 });
