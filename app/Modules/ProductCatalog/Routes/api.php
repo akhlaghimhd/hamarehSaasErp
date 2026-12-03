@@ -4,24 +4,38 @@ use App\Modules\ProductCatalog\Controllers\ProductCatalogController;
 use Illuminate\Support\Facades\Route;
 
 /*
-| ProductCatalog W0 — registered as /api/v1/product-catalog/...
-| Middleware stack (auth, tenant, scopes) applied by app route groups as for other modules.
+| ProductCatalog W0 — /api/v1/product-catalog/...
+| Permissions: product-catalog.{category|template|variant}.{view|create|update|delete}
 */
 
-Route::middleware(['auth:sanctum'])->group(function () {
-    Route::get('categories', [ProductCatalogController::class, 'categoriesIndex']);
-    Route::post('categories', [ProductCatalogController::class, 'categoriesStore']);
-    Route::put('categories/{productCategoryId}', [ProductCatalogController::class, 'categoriesUpdate']);
-    Route::delete('categories/{productCategoryId}', [ProductCatalogController::class, 'categoriesDestroy']);
+Route::middleware(['auth:sanctum', 'tenant.context', 'load.scopes'])->group(function () {
 
-    Route::get('templates', [ProductCatalogController::class, 'templatesIndex']);
-    Route::post('templates', [ProductCatalogController::class, 'templatesStore']);
-    Route::get('templates/{productTemplateId}', [ProductCatalogController::class, 'templatesShow']);
-    Route::put('templates/{productTemplateId}', [ProductCatalogController::class, 'templatesUpdate']);
-    Route::delete('templates/{productTemplateId}', [ProductCatalogController::class, 'templatesDestroy']);
+    Route::get('categories', [ProductCatalogController::class, 'categoriesIndex'])
+        ->middleware('permission:product-catalog.category.view');
+    Route::post('categories', [ProductCatalogController::class, 'categoriesStore'])
+        ->middleware('permission:product-catalog.category.create');
+    Route::put('categories/{productCategoryId}', [ProductCatalogController::class, 'categoriesUpdate'])
+        ->middleware('permission:product-catalog.category.update');
+    Route::delete('categories/{productCategoryId}', [ProductCatalogController::class, 'categoriesDestroy'])
+        ->middleware('permission:product-catalog.category.delete');
 
-    Route::get('variants', [ProductCatalogController::class, 'variantsIndex']);
-    Route::post('templates/{productTemplateId}/variants', [ProductCatalogController::class, 'variantsStore']);
-    Route::put('variants/{productVariantId}', [ProductCatalogController::class, 'variantsUpdate']);
-    Route::delete('variants/{productVariantId}', [ProductCatalogController::class, 'variantsDestroy']);
+    Route::get('templates', [ProductCatalogController::class, 'templatesIndex'])
+        ->middleware('permission:product-catalog.template.view');
+    Route::post('templates', [ProductCatalogController::class, 'templatesStore'])
+        ->middleware('permission:product-catalog.template.create');
+    Route::get('templates/{productTemplateId}', [ProductCatalogController::class, 'templatesShow'])
+        ->middleware('permission:product-catalog.template.view');
+    Route::put('templates/{productTemplateId}', [ProductCatalogController::class, 'templatesUpdate'])
+        ->middleware('permission:product-catalog.template.update');
+    Route::delete('templates/{productTemplateId}', [ProductCatalogController::class, 'templatesDestroy'])
+        ->middleware('permission:product-catalog.template.delete');
+
+    Route::get('variants', [ProductCatalogController::class, 'variantsIndex'])
+        ->middleware('permission:product-catalog.variant.view');
+    Route::post('templates/{productTemplateId}/variants', [ProductCatalogController::class, 'variantsStore'])
+        ->middleware('permission:product-catalog.variant.create');
+    Route::put('variants/{productVariantId}', [ProductCatalogController::class, 'variantsUpdate'])
+        ->middleware('permission:product-catalog.variant.update');
+    Route::delete('variants/{productVariantId}', [ProductCatalogController::class, 'variantsDestroy'])
+        ->middleware('permission:product-catalog.variant.delete');
 });
