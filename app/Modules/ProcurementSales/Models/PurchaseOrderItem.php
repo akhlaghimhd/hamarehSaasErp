@@ -13,15 +13,18 @@ class PurchaseOrderItem extends Model
     use HasFactory, HasUuids, SoftDeletes, TenantScoped;
 
     protected $table = 'purchase_order_items';
+
     protected $primaryKey = 'purchase_order_item_id';
 
     public $incrementing = false;
+
     protected $keyType = 'string';
 
     protected $fillable = [
         'tenant_id',
         'purchase_order_id',
         'item_id',
+        'product_variant_id',
         'quantity',
         'unit_price',
         'discount_amount',
@@ -37,13 +40,13 @@ class PurchaseOrderItem extends Model
     ];
 
     protected $casts = [
-        'quantity'        => 'decimal:4',
-        'unit_price'      => 'decimal:4',
+        'quantity' => 'decimal:4',
+        'unit_price' => 'decimal:4',
         'discount_amount' => 'decimal:4',
-        'tax_amount'      => 'decimal:4',
-        'total_price'     => 'decimal:4',
-        'line_number'     => 'integer',
-        'row_version'     => 'integer',
+        'tax_amount' => 'decimal:4',
+        'total_price' => 'decimal:4',
+        'line_number' => 'integer',
+        'row_version' => 'integer',
     ];
 
     public function purchaseOrder()

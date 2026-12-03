@@ -23,7 +23,7 @@ class PurchaseOrderController extends Controller
         $line = 1;
         foreach ($validated['items'] as $item) {
             $itemsDto[] = new PurchaseOrderItemDTO(
-                itemId: $item['item_id'],
+                itemId: $item['item_id'] ?? null,
                 quantity: (float) $item['quantity'],
                 unitPrice: (float) $item['unit_price'],
                 discountAmount: (float) ($item['discount_amount'] ?? 0),
@@ -31,6 +31,7 @@ class PurchaseOrderController extends Controller
                 uomCode: $item['uom_code'] ?? null,
                 lineNumber: (int) ($item['line_number'] ?? $line),
                 description: $item['description'] ?? null,
+                productVariantId: $item['product_variant_id'] ?? null,
             );
             $line++;
         }
@@ -41,13 +42,15 @@ class PurchaseOrderController extends Controller
             orderDate: $validated['order_date'],
             deliveryDate: $validated['delivery_date'] ?? null,
             items: $itemsDto,
+            companyId: $validated['company_id'] ?? null,
         );
 
         $purchaseOrder = $this->purchaseOrderService->createPurchaseOrder($dto);
 
         return response()->json([
-            'message' => 'Purchase Order created successfully',
-            'data'    => $purchaseOrder,
+            'status' => 'success',
+            'message' => 'سفارش خرید ایجاد شد.',
+            'data' => $purchaseOrder,
         ], 201);
     }
 }

@@ -5,7 +5,7 @@ namespace App\Modules\ProcurementSales\DTOs;
 class CreatePurchaseOrderDTO
 {
     /**
-     * @param PurchaseOrderItemDTO[] $items
+     * @param  PurchaseOrderItemDTO[]  $items
      */
     public function __construct(
         public readonly string $supplierId,
@@ -13,5 +13,6 @@ class CreatePurchaseOrderDTO
         public readonly string $orderDate,
         public readonly ?string $deliveryDate,
         public readonly array $items,
+        public readonly ?string $companyId = null,
     ) {}
 }

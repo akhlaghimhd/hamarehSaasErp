@@ -5,7 +5,7 @@ namespace App\Modules\ProcurementSales\DTOs;
 class PurchaseOrderItemDTO
 {
     public function __construct(
-        public readonly string $itemId,
+        public readonly ?string $itemId,
         public readonly float $quantity,
         public readonly float $unitPrice,
         public readonly float $discountAmount = 0.0,
@@ -13,5 +13,6 @@ class PurchaseOrderItemDTO
         public readonly ?string $uomCode = null,
         public readonly int $lineNumber = 1,
         public readonly ?string $description = null,
+        public readonly ?string $productVariantId = null,
     ) {}
 }
