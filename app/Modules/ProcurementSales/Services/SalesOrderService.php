@@ -2,6 +2,7 @@
 
 namespace App\Modules\ProcurementSales\Services;
 
+use App\Modules\Inventory\Services\InventoryService;
 use App\Modules\ProcurementSales\DTOs\CreateSalesOrderDTO;
 use App\Modules\ProcurementSales\Events\SalesOrderConfirmedV1;
 use App\Modules\ProcurementSales\Models\SalesOrder;
@@ -18,7 +19,8 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 /**
  * L6-PS-05 – Sales Order create (Draft) and confirm.
- * W0: company_id on header; lines prefer product_variant_id (legacy item_id still accepted).
+ * W0: company_id + product_variant_id on lines.
+ * W1: in-memory Inventory reservation on confirm (Rule 2.5).
  */
 class SalesOrderService
 {
@@ -37,6 +39,10 @@ class SalesOrderService
     public const STATUS_CANCELLED = 0;
 
     public const STATUS_PENDING_APPROVAL = 6;
+
+    public function __construct(private readonly InventoryService $inventoryService)
+    {
+    }
 
     public function createSalesOrder(CreateSalesOrderDTO $dto): SalesOrder
     {
@@ -149,6 +155,29 @@ class SalesOrderService
                     throw new ConflictHttpException(
                         'قبل از تأیید، warehouse_id برای رزرو موجودی الزامی است.'
                     );
+                }
+
+                $order = $order->fresh(['items']);
+
+                $reserveLines = [];
+                foreach ($order->items as $item) {
+                    $reserveLines[] = [
+                        'product_variant_id' => $item->product_variant_id,
+                        'item_id' => $item->item_id,
+                        'quantity' => (float) $item->quantity,
+                        'line_id' => $item->sales_order_item_id,
+                    ];
+                }
+
+                try {
+                    $this->inventoryService->reserveForSalesOrder([
+                        'company_id' => $order->company_id,
+                        'warehouse_id' => $order->warehouse_id,
+                        'sales_order_id' => $order->sales_order_id,
+                        'lines' => $reserveLines,
+                    ]);
+                } catch (\InvalidArgumentException $e) {
+                    throw new ConflictHttpException($e->getMessage());
                 }
 
                 $order->update([
