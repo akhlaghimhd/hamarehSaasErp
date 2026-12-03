@@ -53,9 +53,7 @@ class ChannelCommissionOnInvoiceW1Test extends TestCase
             'commission_value' => 10,
         ]);
 
-        $invoiceId = (string) Str::uuid();
         $invoice = SalesInvoice::withoutGlobalScopes()->create([
-            'sales_invoice_id' => $invoiceId,
             'tenant_id' => $this->tenant->tenant_id,
             'invoice_number' => 'SINV-T',
             'customer_id' => (string) Str::uuid(),
@@ -74,7 +72,7 @@ class ChannelCommissionOnInvoiceW1Test extends TestCase
 
         $this->assertDatabaseHas('channel_commissions', [
             'source_type' => 'sales_invoice',
-            'source_id' => $invoiceId,
+            'source_id' => $invoice->sales_invoice_id,
             'channel_partner_id' => $partner->channel_partner_id,
             'commission_amount' => 100,
             'base_amount' => 1000,
