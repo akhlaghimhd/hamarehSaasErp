@@ -36,6 +36,7 @@ class MfgProductionOrder extends Model
         'item_id',
         'finished_variant_id',
         'bom_id',
+        'warehouse_id',
         'planned_quantity',
         'produced_quantity',
         'start_date',

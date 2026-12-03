@@ -3,6 +3,7 @@
 namespace App\Modules\Manufacturing\Services;
 
 use App\Base\Context\TenantContext;
+use App\Modules\Inventory\Services\InventoryService;
 use App\Modules\Manufacturing\Models\MfgBom;
 use App\Modules\Manufacturing\Models\MfgBomComponent;
 use App\Modules\Manufacturing\Models\MfgProductionOrder;
@@ -12,6 +13,10 @@ use Illuminate\Support\Str;
 
 class ManufacturingService
 {
+    public function __construct(private readonly InventoryService $inventoryService)
+    {
+    }
+
     public function createBom(array $data): MfgBom
     {
         $tenantId = TenantContext::getInstance()->getTenantId();
@@ -80,7 +85,7 @@ class ManufacturingService
             MfgBom::where('bom_id', $bomId)->firstOrFail();
         }
 
-        $orderNumber = $data['order_number'] ?? ('PO-'.now()->format('Ymd').'-'.strtoupper(Str::random(5)));
+        $orderNumber = $data['order_number'] ?? ('MO-'.now()->format('Ymd').'-'.strtoupper(Str::random(5)));
         $start = $data['start_date'] ?? now()->toDateString();
         $due = $data['due_date'] ?? now()->addDays(7)->toDateString();
 
@@ -92,6 +97,7 @@ class ManufacturingService
             'item_id' => $data['item_id'] ?? null,
             'finished_variant_id' => $data['finished_variant_id'],
             'bom_id' => $bomId,
+            'warehouse_id' => $data['warehouse_id'] ?? null,
             'planned_quantity' => $data['qty_planned'],
             'produced_quantity' => 0,
             'start_date' => $start,
@@ -103,23 +109,63 @@ class ManufacturingService
         ]);
     }
 
-    public function releaseProductionOrder(string $id): MfgProductionOrder
+    /**
+     * Release PO and reserve BOM components (qty * planned) from warehouse.
+     *
+     * @param  array{warehouse_id?: string}  $options
+     */
+    public function releaseProductionOrder(string $id, array $options = []): MfgProductionOrder
     {
-        $order = MfgProductionOrder::where('production_order_id', $id)->firstOrFail();
+        return DB::transaction(function () use ($id, $options) {
+            $order = MfgProductionOrder::where('production_order_id', $id)->lockForUpdate()->firstOrFail();
 
-        if ((int) $order->status !== MfgProductionOrder::STATUS_DRAFT) {
-            throw new \InvalidArgumentException('فقط سفارش پیش‌نویس قابل انتشار است.');
-        }
+            if ((int) $order->status !== MfgProductionOrder::STATUS_DRAFT) {
+                throw new \InvalidArgumentException('فقط سفارش پیش‌نویس قابل انتشار است.');
+            }
 
-        if (empty($order->bom_id)) {
-            throw new \InvalidArgumentException('برای انتشار، BOM الزامی است.');
-        }
+            if (empty($order->bom_id)) {
+                throw new \InvalidArgumentException('برای انتشار، BOM الزامی است.');
+            }
 
-        $order->update([
-            'status' => MfgProductionOrder::STATUS_RELEASED,
-            'row_version' => ((int) ($order->row_version ?? 1)) + 1,
-        ]);
+            $warehouseId = $options['warehouse_id'] ?? $order->warehouse_id;
+            if (empty($warehouseId)) {
+                throw new \InvalidArgumentException('warehouse_id برای رزرو مواد الزامی است.');
+            }
 
-        return $order->fresh();
+            $components = MfgBomComponent::where('bom_id', $order->bom_id)->get();
+            $planned = (float) $order->planned_quantity;
+            $lines = [];
+            foreach ($components as $c) {
+                if (empty($c->component_variant_id)) {
+                    continue;
+                }
+                $scrap = (float) ($c->scrap_percentage ?? 0);
+                $qty = (float) $c->quantity * $planned * (1 + $scrap / 100);
+                $lines[] = [
+                    'product_variant_id' => $c->component_variant_id,
+                    'quantity' => $qty,
+                    'line_id' => $c->bom_item_id,
+                ];
+            }
+
+            if ($lines !== []) {
+                $this->inventoryService->reserveForSalesOrder([
+                    'company_id' => $order->company_id,
+                    'warehouse_id' => $warehouseId,
+                    'sales_order_id' => $order->production_order_id,
+                    'lines' => $lines,
+                ]);
+                // note: source_document_type remains sales_order in reservation table for W1;
+                // W2 can add production_order source type.
+            }
+
+            $order->update([
+                'status' => MfgProductionOrder::STATUS_RELEASED,
+                'warehouse_id' => $warehouseId,
+                'row_version' => ((int) ($order->row_version ?? 1)) + 1,
+            ]);
+
+            return $order->fresh();
+        });
     }
 }

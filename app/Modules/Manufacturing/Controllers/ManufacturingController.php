@@ -6,6 +6,7 @@ use App\Base\Controller;
 use App\Modules\Manufacturing\Services\ManufacturingService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 
 class ManufacturingController extends Controller
 {
@@ -62,6 +63,7 @@ class ManufacturingController extends Controller
             'company_id' => ['required', 'uuid'],
             'finished_variant_id' => ['required', 'uuid'],
             'bom_id' => ['nullable', 'uuid'],
+            'warehouse_id' => ['nullable', 'uuid'],
             'qty_planned' => ['required', 'numeric', 'gt:0'],
             'order_number' => ['nullable', 'string', 'max:100'],
             'source_document_type' => ['nullable', 'string', 'max:50'],
@@ -77,13 +79,21 @@ class ManufacturingController extends Controller
         ], 201);
     }
 
-    public function releaseProductionOrder(string $id): JsonResponse
+    public function releaseProductionOrder(string $id, Request $request): JsonResponse
     {
-        $order = $this->service->releaseProductionOrder($id);
+        $data = $request->validate([
+            'warehouse_id' => ['nullable', 'uuid'],
+        ]);
+
+        try {
+            $order = $this->service->releaseProductionOrder($id, $data);
+        } catch (\InvalidArgumentException $e) {
+            throw new ConflictHttpException($e->getMessage());
+        }
 
         return response()->json([
             'status' => 'success',
-            'message' => 'سفارش تولید منتشر شد.',
+            'message' => 'سفارش تولید منتشر و مواد رزرو شد.',
             'data' => $order,
         ]);
     }
