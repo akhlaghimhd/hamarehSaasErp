@@ -25,25 +25,26 @@ class ManufacturingService
                 'bom_id' => (string) Str::uuid(),
                 'tenant_id' => $tenantId,
                 'company_id' => $data['company_id'],
+                'item_id' => $data['item_id'] ?? null,
                 'finished_variant_id' => $data['finished_variant_id'],
                 'version_code' => $data['version_code'],
+                'title' => $data['title'] ?? ('BOM '.$data['version_code']),
                 'is_active' => $data['is_active'] ?? true,
                 'status' => (int) ($data['status'] ?? 1),
                 'row_version' => 1,
             ]);
 
-            $sort = 0;
             foreach ($data['components'] as $c) {
                 MfgBomComponent::create([
-                    'bom_component_id' => (string) Str::uuid(),
+                    'bom_item_id' => (string) Str::uuid(),
                     'tenant_id' => $tenantId,
                     'bom_id' => $bom->bom_id,
+                    'material_item_id' => $c['material_item_id'] ?? null,
                     'component_variant_id' => $c['component_variant_id'],
                     'quantity' => $c['quantity'],
-                    'uom_code' => $c['uom_code'],
-                    'scrap_percent' => $c['scrap_percent'] ?? 0,
-                    'sort_order' => $c['sort_order'] ?? $sort++,
-                    'created_at' => now(),
+                    'uom_code' => $c['uom_code'] ?? null,
+                    'scrap_percentage' => $c['scrap_percent'] ?? ($c['scrap_percentage'] ?? 0),
+                    'row_version' => 1,
                 ]);
             }
 
@@ -61,6 +62,10 @@ class ManufacturingService
             'company_id' => $data['company_id'],
             'code' => $data['code'],
             'name' => $data['name'],
+            'capacity_hours_per_day' => $data['capacity_hours_per_day'] ?? 8,
+            'efficiency_percentage' => $data['efficiency_percentage'] ?? 100,
+            'cost_per_hour' => $data['cost_per_hour'] ?? 0,
+            'status' => 1,
             'is_active' => $data['is_active'] ?? true,
             'row_version' => 1,
         ]);
@@ -76,16 +81,21 @@ class ManufacturingService
         }
 
         $orderNumber = $data['order_number'] ?? ('PO-'.now()->format('Ymd').'-'.strtoupper(Str::random(5)));
+        $start = $data['start_date'] ?? now()->toDateString();
+        $due = $data['due_date'] ?? now()->addDays(7)->toDateString();
 
         return MfgProductionOrder::create([
             'production_order_id' => (string) Str::uuid(),
             'tenant_id' => $tenantId,
             'company_id' => $data['company_id'],
             'order_number' => $orderNumber,
+            'item_id' => $data['item_id'] ?? null,
             'finished_variant_id' => $data['finished_variant_id'],
             'bom_id' => $bomId,
-            'qty_planned' => $data['qty_planned'],
-            'qty_completed' => 0,
+            'planned_quantity' => $data['qty_planned'],
+            'produced_quantity' => 0,
+            'start_date' => $start,
+            'due_date' => $due,
             'status' => MfgProductionOrder::STATUS_DRAFT,
             'source_document_type' => $data['source_document_type'] ?? null,
             'source_document_id' => $data['source_document_id'] ?? null,
@@ -109,8 +119,6 @@ class ManufacturingService
             'status' => MfgProductionOrder::STATUS_RELEASED,
             'row_version' => ((int) ($order->row_version ?? 1)) + 1,
         ]);
-
-        // W1: publish ProductionOrderReleased for Inventory reservation
 
         return $order->fresh();
     }

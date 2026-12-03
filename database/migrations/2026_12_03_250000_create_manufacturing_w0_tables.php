@@ -5,90 +5,78 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
-/** Manufacturing W0 — BOM + work centers + production orders (variant-based) */
+/**
+ * Manufacturing W0 alignment — existing mfg_* tables already shipped with item_id.
+ * Adds company_id + finished_variant_id / component_variant_id path.
+ */
 return new class extends Migration
 {
     public function up(): void
     {
-        if (! Schema::hasTable('mfg_boms')) {
-            Schema::create('mfg_boms', function (Blueprint $table) {
-                $table->uuid('bom_id')->primary();
-                $table->uuid('tenant_id');
-                $table->uuid('company_id');
-                $table->uuid('finished_variant_id');
-                $table->string('version_code', 50);
-                $table->boolean('is_active')->default(true);
-                $table->smallInteger('status')->default(1);
-                $table->timestampsTz();
-                $table->uuid('created_by')->nullable();
-                $table->uuid('updated_by')->nullable();
-                $table->softDeletesTz();
-                $table->uuid('deleted_by')->nullable();
-                $table->bigInteger('row_version')->default(1);
-                $table->index('tenant_id');
+        if (Schema::hasTable('mfg_boms')) {
+            Schema::table('mfg_boms', function (Blueprint $table) {
+                if (! Schema::hasColumn('mfg_boms', 'company_id')) {
+                    $table->uuid('company_id')->nullable();
+                }
+                if (! Schema::hasColumn('mfg_boms', 'finished_variant_id')) {
+                    $table->uuid('finished_variant_id')->nullable();
+                }
             });
-            DB::statement('CREATE UNIQUE INDEX uq_mfg_boms_version ON mfg_boms (tenant_id, finished_variant_id, version_code) WHERE deleted_at IS NULL');
+            // allow variant-only BOMs without legacy item
+            DB::statement('ALTER TABLE mfg_boms ALTER COLUMN item_id DROP NOT NULL');
+            if (Schema::hasColumn('mfg_boms', 'title')) {
+                DB::statement('ALTER TABLE mfg_boms ALTER COLUMN title DROP NOT NULL');
+            }
         }
 
-        if (! Schema::hasTable('mfg_bom_components')) {
-            Schema::create('mfg_bom_components', function (Blueprint $table) {
-                $table->uuid('bom_component_id')->primary();
-                $table->uuid('tenant_id');
-                $table->uuid('bom_id');
-                $table->uuid('component_variant_id');
-                $table->decimal('quantity', 20, 4);
-                $table->string('uom_code', 20);
-                $table->decimal('scrap_percent', 20, 4)->default(0);
-                $table->integer('sort_order')->default(0);
-                $table->timestampTz('created_at')->useCurrent();
-                $table->softDeletesTz();
-                $table->index('tenant_id');
-                $table->index('bom_id');
+        if (Schema::hasTable('mfg_bom_items')) {
+            Schema::table('mfg_bom_items', function (Blueprint $table) {
+                if (! Schema::hasColumn('mfg_bom_items', 'component_variant_id')) {
+                    $table->uuid('component_variant_id')->nullable();
+                }
+                if (! Schema::hasColumn('mfg_bom_items', 'uom_code')) {
+                    $table->string('uom_code', 20)->nullable();
+                }
             });
+            DB::statement('ALTER TABLE mfg_bom_items ALTER COLUMN material_item_id DROP NOT NULL');
         }
 
-        if (! Schema::hasTable('mfg_work_centers')) {
-            Schema::create('mfg_work_centers', function (Blueprint $table) {
-                $table->uuid('work_center_id')->primary();
-                $table->uuid('tenant_id');
-                $table->uuid('company_id');
-                $table->string('code', 50);
-                $table->string('name', 200);
-                $table->boolean('is_active')->default(true);
-                $table->timestampsTz();
-                $table->uuid('created_by')->nullable();
-                $table->softDeletesTz();
-                $table->bigInteger('row_version')->default(1);
-                $table->index('tenant_id');
+        if (Schema::hasTable('mfg_work_centers')) {
+            Schema::table('mfg_work_centers', function (Blueprint $table) {
+                if (! Schema::hasColumn('mfg_work_centers', 'company_id')) {
+                    $table->uuid('company_id')->nullable();
+                }
+                if (! Schema::hasColumn('mfg_work_centers', 'is_active')) {
+                    $table->boolean('is_active')->nullable();
+                }
             });
-            DB::statement('CREATE UNIQUE INDEX uq_mfg_work_centers_code ON mfg_work_centers (tenant_id, company_id, code) WHERE deleted_at IS NULL');
+            if (Schema::hasColumn('mfg_work_centers', 'status') && Schema::hasColumn('mfg_work_centers', 'is_active')) {
+                DB::statement('UPDATE mfg_work_centers SET is_active = (status = 1) WHERE is_active IS NULL');
+            }
         }
 
-        if (! Schema::hasTable('mfg_production_orders')) {
-            Schema::create('mfg_production_orders', function (Blueprint $table) {
-                $table->uuid('production_order_id')->primary();
-                $table->uuid('tenant_id');
-                $table->uuid('company_id');
-                $table->string('order_number', 100);
-                $table->uuid('finished_variant_id');
-                $table->uuid('bom_id')->nullable();
-                $table->decimal('qty_planned', 20, 4);
-                $table->decimal('qty_completed', 20, 4)->default(0);
-                $table->smallInteger('status')->default(1);
-                $table->string('source_document_type', 50)->nullable();
-                $table->uuid('source_document_id')->nullable();
-                $table->timestampsTz();
-                $table->uuid('created_by')->nullable();
-                $table->uuid('updated_by')->nullable();
-                $table->softDeletesTz();
-                $table->uuid('deleted_by')->nullable();
-                $table->bigInteger('row_version')->default(1);
-                $table->index('tenant_id');
+        if (Schema::hasTable('mfg_production_orders')) {
+            Schema::table('mfg_production_orders', function (Blueprint $table) {
+                if (! Schema::hasColumn('mfg_production_orders', 'company_id')) {
+                    $table->uuid('company_id')->nullable();
+                }
+                if (! Schema::hasColumn('mfg_production_orders', 'finished_variant_id')) {
+                    $table->uuid('finished_variant_id')->nullable();
+                }
+                if (! Schema::hasColumn('mfg_production_orders', 'source_document_type')) {
+                    $table->string('source_document_type', 50)->nullable();
+                }
+                if (! Schema::hasColumn('mfg_production_orders', 'source_document_id')) {
+                    $table->uuid('source_document_id')->nullable();
+                }
             });
-            DB::statement('CREATE UNIQUE INDEX uq_mfg_po_num ON mfg_production_orders (tenant_id, company_id, order_number) WHERE deleted_at IS NULL');
+            DB::statement('ALTER TABLE mfg_production_orders ALTER COLUMN item_id DROP NOT NULL');
+            // start_date / due_date were NOT NULL in legacy — keep but allow default via app
+            DB::statement('ALTER TABLE mfg_production_orders ALTER COLUMN start_date DROP NOT NULL');
+            DB::statement('ALTER TABLE mfg_production_orders ALTER COLUMN due_date DROP NOT NULL');
         }
 
-        foreach (['mfg_boms', 'mfg_bom_components', 'mfg_work_centers', 'mfg_production_orders'] as $table) {
+        foreach (['mfg_boms', 'mfg_bom_items', 'mfg_work_centers', 'mfg_production_orders'] as $table) {
             if (! Schema::hasTable($table)) {
                 continue;
             }
@@ -105,9 +93,6 @@ return new class extends Migration
 
     public function down(): void
     {
-        foreach (['mfg_production_orders', 'mfg_work_centers', 'mfg_bom_components', 'mfg_boms'] as $t) {
-            DB::statement("DROP POLICY IF EXISTS tenant_isolation_{$t} ON {$t}");
-            Schema::dropIfExists($t);
-        }
+        // additive only — no drop of legacy tables
     }
 };

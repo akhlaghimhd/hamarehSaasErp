@@ -21,8 +21,18 @@ class MfgBom extends Model
     protected $keyType = 'string';
 
     protected $fillable = [
-        'tenant_id', 'company_id', 'finished_variant_id', 'version_code',
-        'is_active', 'status', 'created_by', 'updated_by', 'deleted_by', 'row_version',
+        'tenant_id',
+        'company_id',
+        'item_id',
+        'finished_variant_id',
+        'version_code',
+        'title',
+        'is_active',
+        'status',
+        'created_by',
+        'updated_by',
+        'deleted_by',
+        'row_version',
     ];
 
     protected function casts(): array

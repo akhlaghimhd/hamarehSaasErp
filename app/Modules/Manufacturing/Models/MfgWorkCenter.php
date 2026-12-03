@@ -20,14 +20,29 @@ class MfgWorkCenter extends Model
     protected $keyType = 'string';
 
     protected $fillable = [
-        'tenant_id', 'company_id', 'code', 'name', 'is_active',
-        'created_by', 'row_version',
+        'tenant_id',
+        'company_id',
+        'code',
+        'name',
+        'capacity_hours_per_day',
+        'efficiency_percentage',
+        'cost_per_hour',
+        'status',
+        'is_active',
+        'created_by',
+        'updated_by',
+        'deleted_by',
+        'row_version',
     ];
 
     protected function casts(): array
     {
         return [
             'is_active' => 'boolean',
+            'status' => 'integer',
+            'capacity_hours_per_day' => 'decimal:4',
+            'efficiency_percentage' => 'decimal:4',
+            'cost_per_hour' => 'decimal:4',
             'row_version' => 'integer',
             'created_at' => 'datetime',
             'updated_at' => 'datetime',

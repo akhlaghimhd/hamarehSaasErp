@@ -19,7 +19,7 @@ class MfgProductionOrder extends Model
 
     public const STATUS_COMPLETED = 4;
 
-    public const STATUS_CANCELLED = 5;
+    public const STATUS_CANCELLED = 0;
 
     protected $table = 'mfg_production_orders';
 
@@ -30,17 +30,33 @@ class MfgProductionOrder extends Model
     protected $keyType = 'string';
 
     protected $fillable = [
-        'tenant_id', 'company_id', 'order_number', 'finished_variant_id', 'bom_id',
-        'qty_planned', 'qty_completed', 'status', 'source_document_type', 'source_document_id',
-        'created_by', 'updated_by', 'deleted_by', 'row_version',
+        'tenant_id',
+        'company_id',
+        'order_number',
+        'item_id',
+        'finished_variant_id',
+        'bom_id',
+        'planned_quantity',
+        'produced_quantity',
+        'start_date',
+        'due_date',
+        'status',
+        'source_document_type',
+        'source_document_id',
+        'created_by',
+        'updated_by',
+        'deleted_by',
+        'row_version',
     ];
 
     protected function casts(): array
     {
         return [
-            'qty_planned' => 'decimal:4',
-            'qty_completed' => 'decimal:4',
+            'planned_quantity' => 'decimal:4',
+            'produced_quantity' => 'decimal:4',
             'status' => 'integer',
+            'start_date' => 'date',
+            'due_date' => 'date',
             'row_version' => 'integer',
             'created_at' => 'datetime',
             'updated_at' => 'datetime',
