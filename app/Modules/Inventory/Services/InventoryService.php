@@ -7,13 +7,13 @@ use App\Modules\Inventory\Models\InvLocation;
 use App\Modules\Inventory\Models\InvMovement;
 use App\Modules\Inventory\Models\InvMovementLine;
 use App\Modules\Inventory\Models\InvStockBalance;
+use App\Modules\Inventory\Models\InvStockReservation;
 use App\Modules\Inventory\Models\InvWarehouse;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /**
- * Inventory W0 — warehouses, locations, stock balances, post movements.
- * Compatible with legacy inv_* schema + product_variant_id stock path.
+ * Inventory W0+W1 — stock core + reservations against SO.
  */
 class InventoryService
 {
@@ -227,16 +227,106 @@ class InventoryService
         });
     }
 
+    /**
+     * INV-W1 — reserve stock for confirmed sales order lines (product_variant_id preferred).
+     *
+     * @param  array{company_id?: ?string, warehouse_id: string, location_id?: ?string, sales_order_id: string, lines: array<int, array{product_variant_id?: ?string, item_id?: ?string, quantity: float|string, line_id?: ?string}>}  $payload
+     * @return list<InvStockReservation>
+     */
+    public function reserveForSalesOrder(array $payload): array
+    {
+        $tenantId = TenantContext::getInstance()->getTenantId();
+        $warehouseId = $payload['warehouse_id'] ?? null;
+        $locationId = $payload['location_id'] ?? null;
+        $companyId = $payload['company_id'] ?? null;
+        $salesOrderId = $payload['sales_order_id'] ?? null;
+        $lines = $payload['lines'] ?? [];
+
+        if (! $warehouseId || ! $salesOrderId || $lines === []) {
+            throw new \InvalidArgumentException('warehouse_id، sales_order_id و سطرها برای رزرو الزامی است.');
+        }
+
+        return DB::transaction(function () use ($tenantId, $warehouseId, $locationId, $companyId, $salesOrderId, $lines) {
+            $created = [];
+
+            foreach ($lines as $line) {
+                $variantId = $line['product_variant_id'] ?? null;
+                if (! $variantId) {
+                    // legacy item_id only — skip reservation until mapped
+                    continue;
+                }
+                $qty = (float) $line['quantity'];
+                if ($qty <= 0) {
+                    continue;
+                }
+
+                $balanceQuery = InvStockBalance::query()
+                    ->where('warehouse_id', $warehouseId)
+                    ->where('product_variant_id', $variantId)
+                    ->lockForUpdate();
+
+                if ($locationId) {
+                    $balanceQuery->where('location_id', $locationId);
+                }
+
+                $balances = $balanceQuery->orderBy('location_id')->get();
+                $available = 0.0;
+                foreach ($balances as $b) {
+                    $available += (float) $b->quantity_on_hand - (float) $b->quantity_reserved;
+                }
+
+                if ($available + 0.00005 < $qty) {
+                    throw new \InvalidArgumentException(
+                        'موجودی قابل رزرو کافی نیست برای variant '.$variantId
+                    );
+                }
+
+                $remaining = $qty;
+                foreach ($balances as $b) {
+                    if ($remaining <= 0) {
+                        break;
+                    }
+                    $slot = (float) $b->quantity_on_hand - (float) $b->quantity_reserved;
+                    if ($slot <= 0) {
+                        continue;
+                    }
+                    $take = min($slot, $remaining);
+                    $b->update([
+                        'quantity_reserved' => (float) $b->quantity_reserved + $take,
+                        'updated_at' => now(),
+                        'row_version' => ((int) ($b->row_version ?? 1)) + 1,
+                    ]);
+
+                    $created[] = InvStockReservation::create([
+                        'reservation_id' => (string) Str::uuid(),
+                        'tenant_id' => $tenantId,
+                        'company_id' => $companyId,
+                        'warehouse_id' => $warehouseId,
+                        'location_id' => $b->location_id,
+                        'product_variant_id' => $variantId,
+                        'qty_reserved' => $take,
+                        'source_document_type' => 'sales_order',
+                        'source_document_id' => $salesOrderId,
+                        'source_line_id' => $line['line_id'] ?? null,
+                        'status' => InvStockReservation::STATUS_ACTIVE,
+                        'row_version' => 1,
+                    ]);
+
+                    $remaining -= $take;
+                }
+            }
+
+            return $created;
+        });
+    }
+
     private function applyAdjust(string $companyId, array $line, string $variantId, ?string $batchId, float $signedQty): void
     {
         if ($signedQty > 0) {
             $wh = $line['to_warehouse_id'] ?? $line['from_warehouse_id'] ?? null;
             $loc = $line['to_location_id'] ?? $line['from_location_id'] ?? null;
-            if (! $wh) {
-                throw new \InvalidArgumentException('انبار مقصد برای افزایش موجودی الزامی است.');
-            }
-            if (! $loc) {
-                throw new \InvalidArgumentException('موقعیت انبار برای ثبت موجودی الزامی است.');
+            if (! $wh || ! $loc) {
+                throw new \InvalidArgumentException('انبار و موقعیت برای افزایش موجودی الزامی است.');
             }
             $this->applyDelta($companyId, $wh, $loc, $variantId, $batchId, $signedQty);
 
@@ -299,7 +389,6 @@ class InventoryService
             if ($delta < 0) {
                 throw new \InvalidArgumentException('موجودی کافی نیست.');
             }
-            $onHand = $delta;
             InvStockBalance::create([
                 'stock_balance_id' => (string) Str::uuid(),
                 'tenant_id' => $tenantId,
@@ -309,7 +398,7 @@ class InventoryService
                 'item_id' => null,
                 'product_variant_id' => $variantId,
                 'batch_id' => $batchId,
-                'quantity_on_hand' => $onHand,
+                'quantity_on_hand' => $delta,
                 'quantity_reserved' => 0,
                 'updated_at' => now(),
                 'row_version' => 1,
