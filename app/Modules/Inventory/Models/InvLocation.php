@@ -28,16 +28,21 @@ class InvLocation extends Model
 
     protected $keyType = 'string';
 
-    public $timestamps = false;
-
     protected $fillable = [
         'tenant_id',
         'warehouse_id',
+        'parent_location_id',
         'code',
         'name',
         'location_type',
+        'aisle',
+        'rack',
+        'shelf',
+        'status',
         'is_active',
-        'created_at',
+        'created_by',
+        'updated_by',
+        'deleted_by',
         'row_version',
     ];
 
@@ -45,9 +50,11 @@ class InvLocation extends Model
     {
         return [
             'location_type' => 'integer',
+            'status' => 'integer',
             'is_active' => 'boolean',
             'row_version' => 'integer',
             'created_at' => 'datetime',
+            'updated_at' => 'datetime',
             'deleted_at' => 'datetime',
         ];
     }

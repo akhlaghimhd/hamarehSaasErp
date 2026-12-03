@@ -6,6 +6,10 @@ use App\Base\Traits\TenantScoped;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 
+/**
+ * Legacy columns: quantity_on_hand / quantity_reserved / quantity_available (generated).
+ * W0 adds product_variant_id (nullable) alongside legacy item_id.
+ */
 class InvStockBalance extends Model
 {
     use HasUuids, TenantScoped;
@@ -25,11 +29,11 @@ class InvStockBalance extends Model
         'company_id',
         'warehouse_id',
         'location_id',
+        'item_id',
         'product_variant_id',
         'batch_id',
-        'qty_on_hand',
-        'qty_reserved',
-        'qty_available',
+        'quantity_on_hand',
+        'quantity_reserved',
         'updated_at',
         'row_version',
     ];
@@ -37,9 +41,9 @@ class InvStockBalance extends Model
     protected function casts(): array
     {
         return [
-            'qty_on_hand' => 'decimal:4',
-            'qty_reserved' => 'decimal:4',
-            'qty_available' => 'decimal:4',
+            'quantity_on_hand' => 'decimal:4',
+            'quantity_reserved' => 'decimal:4',
+            'quantity_available' => 'decimal:4',
             'row_version' => 'integer',
             'updated_at' => 'datetime',
         ];

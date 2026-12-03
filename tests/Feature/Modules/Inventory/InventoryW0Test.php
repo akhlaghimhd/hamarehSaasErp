@@ -10,7 +10,6 @@ use App\Modules\IdentityCore\Models\TenantRolePermission;
 use App\Modules\IdentityCore\Models\TenantUser;
 use App\Modules\IdentityCore\Models\TenantUserRole;
 use App\Modules\IdentityCore\Models\User;
-use App\Modules\Inventory\Models\InvStockBalance;
 use App\Modules\ProductCatalog\Models\ProductTemplate;
 use App\Modules\ProductCatalog\Models\ProductVariant;
 use App\Modules\SaasPlatform\Models\Tenant;
@@ -199,7 +198,7 @@ class InventoryW0Test extends TestCase
             'tenant_id' => $this->tenantA->tenant_id,
             'warehouse_id' => $warehouseId,
             'product_variant_id' => $this->variantId,
-            'qty_on_hand' => 25,
+            'quantity_on_hand' => 25,
         ]);
 
         $stock = $this->withHeaders($this->authHeaders($this->tokenA, $this->tenantA->tenant_id))
@@ -219,8 +218,10 @@ class InventoryW0Test extends TestCase
             'warehouse_id' => $whBId,
             'tenant_id' => $this->tenantB->tenant_id,
             'company_id' => (string) Str::uuid(),
+            'branch_id' => (string) Str::uuid(),
             'code' => 'B-WH',
             'name' => 'انبار B',
+            'status' => 1,
             'is_active' => true,
             'row_version' => 1,
         ]);

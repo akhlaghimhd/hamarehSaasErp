@@ -13,7 +13,7 @@ use Illuminate\Support\Str;
 
 /**
  * Inventory W0 — warehouses, locations, stock balances, post movements.
- * Stock truth only; product definition lives in ProductCatalog.
+ * Compatible with legacy inv_* schema + product_variant_id stock path.
  */
 class InventoryService
 {
@@ -21,7 +21,9 @@ class InventoryService
     {
         $q = InvWarehouse::query()->orderBy('code');
         if ($companyId) {
-            $q->where('company_id', $companyId);
+            $q->where(function ($inner) use ($companyId) {
+                $inner->where('company_id', $companyId)->orWhere('branch_id', $companyId);
+            });
         }
 
         return $q->get();
@@ -30,21 +32,27 @@ class InventoryService
     public function createWarehouse(array $data): InvWarehouse
     {
         $tenantId = TenantContext::getInstance()->getTenantId();
+        $companyId = $data['company_id'] ?? null;
+        $branchId = $data['branch_id'] ?? $companyId;
 
-        $exists = InvWarehouse::where('company_id', $data['company_id'])
-            ->where('code', $data['code'])
-            ->exists();
-        if ($exists) {
-            throw new \InvalidArgumentException('کد انبار در این شرکت تکراری است.');
+        if (! $branchId && ! $companyId) {
+            throw new \InvalidArgumentException('شناسه شرکت یا شعبه الزامی است.');
+        }
+
+        if (InvWarehouse::where('code', $data['code'])->exists()) {
+            throw new \InvalidArgumentException('کد انبار تکراری است.');
         }
 
         return InvWarehouse::create([
             'warehouse_id' => (string) Str::uuid(),
             'tenant_id' => $tenantId,
-            'company_id' => $data['company_id'],
+            'company_id' => $companyId,
+            'branch_id' => $branchId,
             'code' => $data['code'],
             'name' => $data['name'],
             'channel_partner_id' => $data['channel_partner_id'] ?? null,
+            'is_bonded' => $data['is_bonded'] ?? false,
+            'status' => array_key_exists('is_active', $data) && ! $data['is_active'] ? 0 : 1,
             'is_active' => array_key_exists('is_active', $data) ? (bool) $data['is_active'] : true,
             'row_version' => 1,
         ]);
@@ -55,22 +63,24 @@ class InventoryService
         $wh = InvWarehouse::where('warehouse_id', $id)->firstOrFail();
 
         if (isset($data['code']) && $data['code'] !== $wh->code) {
-            $dup = InvWarehouse::where('company_id', $wh->company_id)
-                ->where('code', $data['code'])
-                ->where('warehouse_id', '!=', $id)
-                ->exists();
-            if ($dup) {
-                throw new \InvalidArgumentException('کد انبار در این شرکت تکراری است.');
+            if (InvWarehouse::where('code', $data['code'])->where('warehouse_id', '!=', $id)->exists()) {
+                throw new \InvalidArgumentException('کد انبار تکراری است.');
             }
         }
 
-        $wh->update([
+        $payload = [
             'code' => $data['code'] ?? $wh->code,
             'name' => $data['name'] ?? $wh->name,
             'channel_partner_id' => array_key_exists('channel_partner_id', $data) ? $data['channel_partner_id'] : $wh->channel_partner_id,
-            'is_active' => array_key_exists('is_active', $data) ? (bool) $data['is_active'] : $wh->is_active,
             'row_version' => ((int) ($wh->row_version ?? 1)) + 1,
-        ]);
+        ];
+
+        if (array_key_exists('is_active', $data)) {
+            $payload['is_active'] = (bool) $data['is_active'];
+            $payload['status'] = $data['is_active'] ? 1 : 0;
+        }
+
+        $wh->update($payload);
 
         return $wh->fresh();
     }
@@ -83,7 +93,7 @@ class InventoryService
         }
         $hasStock = InvStockBalance::where('warehouse_id', $id)
             ->where(function ($q) {
-                $q->where('qty_on_hand', '!=', 0)->orWhere('qty_reserved', '!=', 0);
+                $q->where('quantity_on_hand', '!=', 0)->orWhere('quantity_reserved', '!=', 0);
             })
             ->exists();
         if ($hasStock) {
@@ -119,8 +129,8 @@ class InventoryService
             'code' => $data['code'],
             'name' => $data['name'],
             'location_type' => (int) ($data['location_type'] ?? InvLocation::TYPE_STORAGE),
-            'is_active' => array_key_exists('is_active', $data) ? (bool) $data['is_active'] : true,
-            'created_at' => now(),
+            'status' => 1,
+            'is_active' => true,
             'row_version' => 1,
         ]);
     }
@@ -129,27 +139,19 @@ class InventoryService
     {
         $q = InvStockBalance::query()->orderBy('product_variant_id');
 
-        if (!empty($filters['company_id'])) {
+        if (! empty($filters['company_id'])) {
             $q->where('company_id', $filters['company_id']);
         }
-        if (!empty($filters['warehouse_id'])) {
+        if (! empty($filters['warehouse_id'])) {
             $q->where('warehouse_id', $filters['warehouse_id']);
         }
-        if (!empty($filters['product_variant_id'])) {
+        if (! empty($filters['product_variant_id'])) {
             $q->where('product_variant_id', $filters['product_variant_id']);
         }
 
         return $q->get();
     }
 
-    /**
-     * Post an adjustment (movement_type=4): positive qty increases on-hand at to_* ;
-     * negative qty decreases at from_* (or to_* when only to is provided).
-     *
-     * Transfer (type=3): decreases from, increases to.
-     * Receipt (type=1): increases to.
-     * Issue (type=2): decreases from.
-     */
     public function postMovement(array $data): InvMovement
     {
         $tenantId = TenantContext::getInstance()->getTenantId();
@@ -230,8 +232,11 @@ class InventoryService
         if ($signedQty > 0) {
             $wh = $line['to_warehouse_id'] ?? $line['from_warehouse_id'] ?? null;
             $loc = $line['to_location_id'] ?? $line['from_location_id'] ?? null;
-            if (!$wh) {
+            if (! $wh) {
                 throw new \InvalidArgumentException('انبار مقصد برای افزایش موجودی الزامی است.');
+            }
+            if (! $loc) {
+                throw new \InvalidArgumentException('موقعیت انبار برای ثبت موجودی الزامی است.');
             }
             $this->applyDelta($companyId, $wh, $loc, $variantId, $batchId, $signedQty);
 
@@ -240,8 +245,8 @@ class InventoryService
 
         $wh = $line['from_warehouse_id'] ?? $line['to_warehouse_id'] ?? null;
         $loc = $line['from_location_id'] ?? $line['to_location_id'] ?? null;
-        if (!$wh) {
-            throw new \InvalidArgumentException('انبار مبدأ برای کاهش موجودی الزامی است.');
+        if (! $wh || ! $loc) {
+            throw new \InvalidArgumentException('انبار و موقعیت مبدأ برای کاهش موجودی الزامی است.');
         }
         $this->applyDelta($companyId, $wh, $loc, $variantId, $batchId, $signedQty);
     }
@@ -256,8 +261,8 @@ class InventoryService
         ?string $batchId,
         float $qty
     ): void {
-        if (!$fromWh || !$toWh) {
-            throw new \InvalidArgumentException('انتقال نیازمند انبار مبدأ و مقصد است.');
+        if (! $fromWh || ! $toWh || ! $fromLoc || ! $toLoc) {
+            throw new \InvalidArgumentException('انتقال نیازمند انبار و موقعیت مبدأ و مقصد است.');
         }
         $this->applyDelta($companyId, $fromWh, $fromLoc, $variantId, $batchId, -$qty);
         $this->applyDelta($companyId, $toWh, $toLoc, $variantId, $batchId, $qty);
@@ -271,22 +276,16 @@ class InventoryService
         ?string $batchId,
         float $delta
     ): void {
-        if (!$warehouseId) {
-            throw new \InvalidArgumentException('شناسه انبار برای به‌روزرسانی موجودی الزامی است.');
+        if (! $warehouseId || ! $locationId) {
+            throw new \InvalidArgumentException('انبار و موقعیت برای به‌روزرسانی موجودی الزامی است.');
         }
 
         $tenantId = TenantContext::getInstance()->getTenantId();
 
         $q = InvStockBalance::query()
-            ->where('company_id', $companyId)
             ->where('warehouse_id', $warehouseId)
+            ->where('location_id', $locationId)
             ->where('product_variant_id', $variantId);
-
-        if ($locationId) {
-            $q->where('location_id', $locationId);
-        } else {
-            $q->whereNull('location_id');
-        }
 
         if ($batchId) {
             $q->where('batch_id', $batchId);
@@ -296,7 +295,7 @@ class InventoryService
 
         $balance = $q->lockForUpdate()->first();
 
-        if (!$balance) {
+        if (! $balance) {
             if ($delta < 0) {
                 throw new \InvalidArgumentException('موجودی کافی نیست.');
             }
@@ -307,11 +306,11 @@ class InventoryService
                 'company_id' => $companyId,
                 'warehouse_id' => $warehouseId,
                 'location_id' => $locationId,
+                'item_id' => null,
                 'product_variant_id' => $variantId,
                 'batch_id' => $batchId,
-                'qty_on_hand' => $onHand,
-                'qty_reserved' => 0,
-                'qty_available' => $onHand,
+                'quantity_on_hand' => $onHand,
+                'quantity_reserved' => 0,
                 'updated_at' => now(),
                 'row_version' => 1,
             ]);
@@ -319,15 +318,13 @@ class InventoryService
             return;
         }
 
-        $newOnHand = (float) $balance->qty_on_hand + $delta;
+        $newOnHand = (float) $balance->quantity_on_hand + $delta;
         if ($newOnHand < -0.00005) {
             throw new \InvalidArgumentException('موجودی کافی نیست.');
         }
 
-        $reserved = (float) $balance->qty_reserved;
         $balance->update([
-            'qty_on_hand' => $newOnHand,
-            'qty_available' => $newOnHand - $reserved,
+            'quantity_on_hand' => $newOnHand,
             'updated_at' => now(),
             'row_version' => ((int) ($balance->row_version ?? 1)) + 1,
         ]);

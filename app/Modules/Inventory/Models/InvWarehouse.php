@@ -23,9 +23,12 @@ class InvWarehouse extends Model
     protected $fillable = [
         'tenant_id',
         'company_id',
+        'branch_id',
         'code',
         'name',
         'channel_partner_id',
+        'is_bonded',
+        'status',
         'is_active',
         'created_by',
         'updated_by',
@@ -36,7 +39,9 @@ class InvWarehouse extends Model
     protected function casts(): array
     {
         return [
+            'is_bonded' => 'boolean',
             'is_active' => 'boolean',
+            'status' => 'integer',
             'row_version' => 'integer',
             'created_at' => 'datetime',
             'updated_at' => 'datetime',
