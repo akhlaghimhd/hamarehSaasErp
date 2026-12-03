@@ -23,7 +23,7 @@ class PurchaseReceiptController extends Controller
         $line = 1;
         foreach ($validated['items'] as $item) {
             $itemsDto[] = new PurchaseReceiptItemDTO(
-                itemId: $item['item_id'],
+                itemId: $item['item_id'] ?? null,
                 receivedQuantity: (float) $item['received_quantity'],
                 unitPrice: (float) $item['unit_price'],
                 orderedQuantity: isset($item['ordered_quantity']) ? (float) $item['ordered_quantity'] : null,
@@ -31,6 +31,7 @@ class PurchaseReceiptController extends Controller
                 uomCode: $item['uom_code'] ?? null,
                 lineNumber: (int) ($item['line_number'] ?? $line),
                 notes: $item['notes'] ?? null,
+                productVariantId: $item['product_variant_id'] ?? null,
             );
             $line++;
         }
@@ -42,13 +43,16 @@ class PurchaseReceiptController extends Controller
             receiptDate: $validated['receipt_date'],
             items: $itemsDto,
             notes: $validated['notes'] ?? null,
+            companyId: $validated['company_id'] ?? null,
+            locationId: $validated['location_id'] ?? null,
         );
 
         $receipt = $this->purchaseReceiptService->createReceipt($dto);
 
         return response()->json([
-            'message' => 'Purchase Receipt created successfully',
-            'data'    => $receipt,
+            'status' => 'success',
+            'message' => 'رسید خرید ایجاد شد.',
+            'data' => $receipt,
         ], 201);
     }
 
@@ -57,8 +61,9 @@ class PurchaseReceiptController extends Controller
         $receipt = $this->purchaseReceiptService->postReceipt($id);
 
         return response()->json([
-            'message' => 'Purchase Receipt posted successfully',
-            'data'    => $receipt,
+            'status' => 'success',
+            'message' => 'رسید خرید ثبت قطعی و موجودی به‌روز شد.',
+            'data' => $receipt,
         ], 200);
     }
 
@@ -67,8 +72,8 @@ class PurchaseReceiptController extends Controller
         $receipt = $this->purchaseReceiptService->getById($id);
 
         return response()->json([
-            'message' => 'Purchase Receipt retrieved successfully',
-            'data'    => $receipt,
+            'status' => 'success',
+            'data' => $receipt,
         ], 200);
     }
 }
