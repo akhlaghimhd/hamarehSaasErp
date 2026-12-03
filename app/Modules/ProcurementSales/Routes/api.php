@@ -27,6 +27,8 @@ Route::middleware(['auth:sanctum', 'tenant.context', 'load.scopes'])->group(func
     Route::post('sales-quotations', [SalesQuotationController::class, 'store'])
         ->middleware('permission:procurement.sales-quotation.create');
 
+    Route::get('sales-orders', [SalesOrderController::class, 'index'])
+        ->middleware('permission:procurement.sales-order.view');
     Route::post('sales-orders', [SalesOrderController::class, 'store'])
         ->middleware('permission:procurement.sales-order.create');
     Route::get('sales-orders/{id}', [SalesOrderController::class, 'show'])
