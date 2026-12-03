@@ -13,9 +13,11 @@ class SalesDeliveryOrderItem extends Model
     use HasFactory, HasUuids, SoftDeletes, TenantScoped;
 
     protected $table = 'sales_delivery_order_items';
+
     protected $primaryKey = 'sales_delivery_order_item_id';
 
     public $incrementing = false;
+
     protected $keyType = 'string';
 
     protected $fillable = [
@@ -23,6 +25,7 @@ class SalesDeliveryOrderItem extends Model
         'delivery_order_id',
         'sales_order_item_id',
         'item_id',
+        'product_variant_id',
         'ordered_quantity',
         'delivered_quantity',
         'unit_price',
@@ -37,12 +40,12 @@ class SalesDeliveryOrderItem extends Model
     ];
 
     protected $casts = [
-        'ordered_quantity'   => 'decimal:4',
+        'ordered_quantity' => 'decimal:4',
         'delivered_quantity' => 'decimal:4',
-        'unit_price'         => 'decimal:4',
-        'total_price'        => 'decimal:4',
-        'line_number'        => 'integer',
-        'row_version'        => 'integer',
+        'unit_price' => 'decimal:4',
+        'total_price' => 'decimal:4',
+        'line_number' => 'integer',
+        'row_version' => 'integer',
     ];
 
     public function deliveryOrder()
