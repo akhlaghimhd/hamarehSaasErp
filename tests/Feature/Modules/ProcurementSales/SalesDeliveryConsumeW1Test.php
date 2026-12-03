@@ -5,12 +5,12 @@ namespace Tests\Feature\Modules\ProcurementSales;
 use App\Base\Context\ScopeContext;
 use App\Base\Context\TenantContext;
 use App\Modules\Inventory\Services\InventoryService;
+use App\Modules\ProcurementSales\DTOs\CreateSalesDeliveryOrderDTO;
+use App\Modules\ProcurementSales\DTOs\CreateSalesOrderDTO;
+use App\Modules\ProcurementSales\DTOs\SalesDeliveryOrderItemDTO;
+use App\Modules\ProcurementSales\DTOs\SalesOrderItemDTO;
 use App\Modules\ProcurementSales\Services\SalesDeliveryOrderService;
 use App\Modules\ProcurementSales\Services\SalesOrderService;
-use App\Modules\ProcurementSales\DTOs\CreateSalesOrderDTO;
-use App\Modules\ProcurementSales\DTOs\SalesOrderItemDTO;
-use App\Modules\ProcurementSales\DTOs\CreateSalesDeliveryOrderDTO;
-use App\Modules\ProcurementSales\DTOs\SalesDeliveryOrderItemDTO;
 use App\Modules\ProductCatalog\Models\ProductTemplate;
 use App\Modules\ProductCatalog\Models\ProductVariant;
 use App\Modules\SaasPlatform\Models\Tenant;
@@ -121,11 +121,10 @@ class SalesDeliveryConsumeW1Test extends TestCase
 
         $doService = app(SalesDeliveryOrderService::class);
         $delivery = $doService->createDeliveryOrder(new CreateSalesDeliveryOrderDTO(
-            salesOrderId: $order->sales_order_id,
             customerId: $order->customer_id,
             warehouseId: $this->warehouseId,
             shippingDate: now()->toDateString(),
-            shippingAddress: null,
+            salesOrderId: $order->sales_order_id,
             items: [new SalesDeliveryOrderItemDTO(
                 itemId: null,
                 deliveredQuantity: 5,
