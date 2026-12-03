@@ -28,8 +28,15 @@ class PricingService
         }
 
         if (! empty($data['is_default'])) {
-            PriceList::where('company_id', $data['company_id'])->where('is_default', true)
-                ->update(['is_default' => false, 'row_version' => DB::raw('row_version + 1')]);
+            PriceList::where('company_id', $data['company_id'])
+                ->where('is_default', true)
+                ->get()
+                ->each(function (PriceList $pl) {
+                    $pl->update([
+                        'is_default' => false,
+                        'row_version' => ((int) ($pl->row_version ?? 1)) + 1,
+                    ]);
+                });
         }
 
         return PriceList::create([
@@ -64,9 +71,6 @@ class PricingService
         ]);
     }
 
-    /**
-     * resolvePrice(tenant, company, variant_id, qty, …) → unit_price
-     */
     public function resolvePrice(
         string $companyId,
         string $productVariantId,
@@ -86,7 +90,6 @@ class PricingService
 
         $list = $listQuery->first();
         if (! $list) {
-            // fallback: any active list for company
             $list = PriceList::where('company_id', $companyId)->where('status', 1)->orderBy('code')->first();
         }
 
