@@ -16,4 +16,6 @@ Route::middleware(['auth:sanctum', 'tenant.context', 'load.scopes'])->group(func
         ->middleware('permission:marketing.lead.update');
     Route::post('leads/{id}/activities', [MarketingController::class, 'addActivity'])
         ->middleware('permission:marketing.activity.manage');
+    Route::post('leads/{id}/qualify', [MarketingController::class, 'qualify'])
+        ->middleware('permission:marketing.lead.convert');
 });

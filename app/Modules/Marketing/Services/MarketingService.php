@@ -7,6 +7,8 @@ use App\Modules\Marketing\Models\MktLead;
 use App\Modules\Marketing\Models\MktLeadActivity;
 use App\Modules\Marketing\Models\MktLeadSource;
 use App\Modules\Marketing\Models\MktPipelineStage;
+use App\Modules\Marketing\Support\OutboxPublisher;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 class MarketingService
@@ -113,5 +115,54 @@ class MarketingService
         }
 
         return $q->get();
+    }
+
+    /**
+     * MKT-W1 — mark lead qualified and publish LeadQualifiedForSales.v1.
+     */
+    public function qualifyForSales(string $leadId): MktLead
+    {
+        $tenantId = TenantContext::getInstance()->getTenantId();
+
+        return DB::transaction(function () use ($leadId, $tenantId) {
+            $lead = MktLead::where('lead_id', $leadId)->lockForUpdate()->firstOrFail();
+
+            if ((int) $lead->status === MktLead::STATUS_CONVERTED) {
+                throw new \InvalidArgumentException('سرنخ قبلاً تبدیل شده است.');
+            }
+            if ((int) $lead->status === MktLead::STATUS_LOST || (int) $lead->status === MktLead::STATUS_JUNK) {
+                throw new \InvalidArgumentException('سرنخ ازدست‌رفته/نامعتبر قابل تأیید نیست.');
+            }
+
+            $lead->update([
+                'status' => MktLead::STATUS_QUALIFIED,
+                'row_version' => ((int) ($lead->row_version ?? 1)) + 1,
+            ]);
+
+            OutboxPublisher::publish(
+                $tenantId,
+                'mkt_leads',
+                $lead->lead_id,
+                'LeadQualifiedForSales.v1',
+                [
+                    'lead_id' => $lead->lead_id,
+                    'lead_number' => $lead->lead_number,
+                    'company_id' => $lead->company_id,
+                    'display_name' => $lead->display_name,
+                    'organization_name' => $lead->organization_name,
+                    'email' => $lead->email,
+                    'phone' => $lead->phone,
+                    'product_variant_id' => $lead->product_variant_id,
+                    'product_category_id' => $lead->product_category_id,
+                    'estimated_value' => $lead->estimated_value,
+                    'currency_code' => $lead->currency_code,
+                    'owner_user_id' => $lead->owner_user_id,
+                    'owner_channel_partner_id' => $lead->owner_channel_partner_id,
+                    'qualified_at' => now()->toIso8601String(),
+                ],
+            );
+
+            return $lead->fresh();
+        });
     }
 }

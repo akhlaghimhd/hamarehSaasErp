@@ -6,6 +6,7 @@ use App\Base\Controller;
 use App\Modules\Marketing\Services\MarketingService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 
 class MarketingController extends Controller
 {
@@ -109,6 +110,21 @@ class MarketingController extends Controller
                 $request->query('company_id'),
                 $request->query('owner_channel_partner_id'),
             ),
+        ]);
+    }
+
+    public function qualify(string $id): JsonResponse
+    {
+        try {
+            $lead = $this->service->qualifyForSales($id);
+        } catch (\InvalidArgumentException $e) {
+            throw new ConflictHttpException($e->getMessage());
+        }
+
+        return response()->json([
+            'status' => 'success',
+            'message' => 'سرنخ برای فروش تأیید شد.',
+            'data' => $lead,
         ]);
     }
 }
