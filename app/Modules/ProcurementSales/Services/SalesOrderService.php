@@ -9,6 +9,7 @@ use App\Modules\ProcurementSales\Models\SalesOrder;
 use App\Modules\ProcurementSales\Models\SalesOrderItem;
 use App\Modules\ProcurementSales\Services\Concerns\SalesOrderWorkflowSupport;
 use App\Modules\ProcurementSales\Support\OutboxPublisher;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Context;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -42,6 +43,33 @@ class SalesOrderService
 
     public function __construct(private readonly InventoryService $inventoryService)
     {
+    }
+
+    /**
+ * @return Collection<int, SalesOrder>
+ */
+    public function listOrders(?string $companyId = null, int $limit = 50): Collection
+    {
+        $q = SalesOrder::query()
+            ->with('items')
+            ->orderByDesc('created_at')
+            ->limit(max(1, min($limit, 200)));
+
+        if ($companyId) {
+            $q->where('company_id', $companyId);
+        }
+
+        return $q->get();
+    }
+
+    public function getById(string $id): SalesOrder
+    {
+        $order = SalesOrder::query()->with('items')->find($id);
+        if (! $order) {
+            throw new NotFoundHttpException('سفارش فروش یافت نشد.');
+        }
+
+        return $order;
     }
 
     public function createSalesOrder(CreateSalesOrderDTO $dto): SalesOrder
