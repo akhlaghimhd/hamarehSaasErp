@@ -2,6 +2,7 @@
 
 namespace App\Modules\ProcurementSales\Services;
 
+use App\Modules\ChannelPartner\Services\ChannelPartnerService;
 use App\Modules\ProcurementSales\DTOs\CreateSalesInvoiceDTO;
 use App\Modules\ProcurementSales\Models\SalesInvoice;
 use App\Modules\ProcurementSales\Models\SalesInvoiceItem;
@@ -15,22 +16,29 @@ use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 /**
- * L6-PS-07 – Sales Invoice create/post; L6-PS-08 schedule; L6-PS-10 workflow.
+ * Sales Invoice create/post; channel commission on post when agreement_id present.
  */
 class SalesInvoiceService
 {
     use SalesInvoiceWorkflowSupport;
 
     public const STATUS_DRAFT = 1;
+
     public const STATUS_OPEN = 2;
+
     public const STATUS_PARTIALLY_PAID = 3;
+
     public const STATUS_FULLY_PAID = 4;
+
     public const STATUS_VOIDED = 5;
+
+    public const STATUS_APPROVED = 6;
 
     public function __construct(
         private readonly CreditLimitService $creditLimitService,
         private readonly ProcurementSalesAccountingService $accountingService,
         private readonly PaymentSettlementService $paymentSettlement,
+        private readonly ChannelPartnerService $channelPartnerService,
     ) {
     }
 
@@ -39,11 +47,11 @@ class SalesInvoiceService
         return DB::transaction(function () use ($dto) {
             $tenantId = Context::get('tenant_id');
             $userId = Context::get('user_id');
-            if (!$tenantId) {
+            if (! $tenantId) {
                 throw new \RuntimeException('Tenant Context is missing.');
             }
             if (empty($dto->items)) {
-                throw new ConflictHttpException('Sales invoice must have at least one line.');
+                throw new ConflictHttpException('فاکتور فروش باید حداقل یک سطر داشته باشد.');
             }
 
             $subtotal = $taxTotal = $discountTotal = 0.0;
@@ -54,13 +62,14 @@ class SalesInvoiceService
                 $discountTotal += $item->discountAmount;
             }
             $total = round($subtotal + $taxTotal, 4);
-            $invoiceNumber = 'SINV-' . now()->format('Ymd') . '-' . strtoupper(Str::random(5));
+            $invoiceNumber = 'SINV-'.now()->format('Ymd').'-'.strtoupper(Str::random(5));
 
             $invoice = SalesInvoice::create([
                 'tenant_id' => $tenantId,
                 'invoice_number' => $invoiceNumber,
                 'customer_id' => $dto->customerId,
                 'sales_order_id' => $dto->salesOrderId,
+                'agreement_id' => $dto->agreementId,
                 'currency_id' => $dto->currencyId,
                 'invoice_date' => $dto->invoiceDate,
                 'due_date' => $dto->dueDate,
@@ -98,6 +107,7 @@ class SalesInvoiceService
                 ]);
                 $lineNumber++;
             }
+
             return $invoice->load('items');
         });
     }
@@ -105,9 +115,10 @@ class SalesInvoiceService
     public function getById(string $id): SalesInvoice
     {
         $invoice = SalesInvoice::query()->with('items')->find($id);
-        if (!$invoice) {
-            throw new NotFoundHttpException('Sales invoice not found.');
+        if (! $invoice) {
+            throw new NotFoundHttpException('فاکتور فروش یافت نشد.');
         }
+
         return $invoice;
     }
 
@@ -116,24 +127,24 @@ class SalesInvoiceService
         return DB::transaction(function () use ($id) {
             $tenantId = Context::get('tenant_id');
             $userId = Context::get('user_id');
-            if (!$tenantId) {
+            if (! $tenantId) {
                 throw new \RuntimeException('Tenant Context is missing.');
             }
 
             $invoice = SalesInvoice::query()->lockForUpdate()->with('items')->find($id);
-            if (!$invoice) {
-                throw new NotFoundHttpException('Sales invoice not found.');
+            if (! $invoice) {
+                throw new NotFoundHttpException('فاکتور فروش یافت نشد.');
             }
-            if (!in_array((int) $invoice->status, [self::STATUS_DRAFT, self::STATUS_APPROVED], true)) {
-                throw new ConflictHttpException('Only draft or approved sales invoices can be posted.');
+            if (! in_array((int) $invoice->status, [self::STATUS_DRAFT, self::STATUS_APPROVED], true)) {
+                throw new ConflictHttpException('فقط فاکتور پیش‌نویس یا تأییدشده قابل ثبت قطعی است.');
             }
             if ($invoice->items->isEmpty()) {
-                throw new ConflictHttpException('Cannot post a sales invoice with no lines.');
+                throw new ConflictHttpException('فاکتور بدون سطر قابل ثبت نیست.');
             }
 
             $amount = round((float) $invoice->total_amount, 4);
             if ($amount <= 0) {
-                throw new ConflictHttpException('Sales invoice total must be positive to post.');
+                throw new ConflictHttpException('مبلغ فاکتور باید مثبت باشد.');
             }
 
             $this->creditLimitService->assertWithinCreditLimit($invoice->customer_id, $amount);
@@ -143,7 +154,7 @@ class SalesInvoiceService
             $voucherId = $this->accountingService->postSalesInvoice([
                 'reference_number' => $invoice->invoice_number,
                 'voucher_date' => $invoice->invoice_date?->toDateString() ?? now()->toDateString(),
-                'description' => $invoice->description ?? ('Sales invoice ' . $invoice->invoice_number),
+                'description' => $invoice->description ?? ('Sales invoice '.$invoice->invoice_number),
                 'source_document_id' => $invoice->sales_invoice_id,
             ], $amount, $tenantId);
 
@@ -169,6 +180,7 @@ class SalesInvoiceService
 
             $invoice = $invoice->fresh(['items']);
             $this->paymentSettlement->ensureScheduleForSalesInvoice($invoice);
+            $this->accrueChannelCommissionIfApplicable($invoice);
 
             Log::info('SalesInvoice posted', [
                 'sales_invoice_id' => $invoice->sales_invoice_id,
@@ -178,5 +190,23 @@ class SalesInvoiceService
 
             return $invoice;
         });
+    }
+
+    /**
+     * Channel W1 — when agreement_id is set, snapshot commission for posted invoice.
+     */
+    public function accrueChannelCommissionIfApplicable(SalesInvoice $invoice): void
+    {
+        if (empty($invoice->agreement_id)) {
+            return;
+        }
+
+        $this->channelPartnerService->calculateCommission([
+            'agreement_id' => $invoice->agreement_id,
+            'source_type' => 'sales_invoice',
+            'source_id' => $invoice->sales_invoice_id,
+            'base_amount' => (float) $invoice->total_amount,
+            'currency_id' => $invoice->currency_id,
+        ]);
     }
 }

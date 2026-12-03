@@ -5,7 +5,7 @@ namespace App\Modules\ProcurementSales\DTOs;
 class CreateSalesInvoiceDTO
 {
     /**
-     * @param SalesInvoiceItemDTO[] $items
+     * @param  SalesInvoiceItemDTO[]  $items
      */
     public function __construct(
         public readonly string $customerId,
@@ -16,5 +16,6 @@ class CreateSalesInvoiceDTO
         public readonly ?string $taxInvoiceNumber,
         public readonly ?string $description,
         public readonly array $items,
+        public readonly ?string $agreementId = null,
     ) {}
 }

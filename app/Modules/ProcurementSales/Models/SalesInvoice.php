@@ -13,9 +13,11 @@ class SalesInvoice extends Model
     use HasFactory, HasUuids, SoftDeletes, TenantScoped;
 
     protected $table = 'sales_invoices';
+
     protected $primaryKey = 'sales_invoice_id';
 
     public $incrementing = false;
+
     protected $keyType = 'string';
 
     protected $fillable = [
@@ -23,6 +25,7 @@ class SalesInvoice extends Model
         'invoice_number',
         'customer_id',
         'sales_order_id',
+        'agreement_id',
         'currency_id',
         'fiscal_period_id',
         'invoice_date',
@@ -43,15 +46,15 @@ class SalesInvoice extends Model
     ];
 
     protected $casts = [
-        'invoice_date'     => 'date',
-        'due_date'         => 'date',
-        'posting_date'     => 'date',
-        'subtotal_amount'  => 'decimal:4',
-        'discount_amount'  => 'decimal:4',
-        'tax_amount'       => 'decimal:4',
-        'total_amount'     => 'decimal:4',
-        'status'           => 'integer',
-        'row_version'      => 'integer',
+        'invoice_date' => 'date',
+        'due_date' => 'date',
+        'posting_date' => 'date',
+        'subtotal_amount' => 'decimal:4',
+        'discount_amount' => 'decimal:4',
+        'tax_amount' => 'decimal:4',
+        'total_amount' => 'decimal:4',
+        'status' => 'integer',
+        'row_version' => 'integer',
     ];
 
     public function items()
