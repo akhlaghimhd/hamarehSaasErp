@@ -1,0 +1,335 @@
+<?php
+
+namespace App\Modules\Inventory\Services;
+
+use App\Base\Context\TenantContext;
+use App\Modules\Inventory\Models\InvLocation;
+use App\Modules\Inventory\Models\InvMovement;
+use App\Modules\Inventory\Models\InvMovementLine;
+use App\Modules\Inventory\Models\InvStockBalance;
+use App\Modules\Inventory\Models\InvWarehouse;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+
+/**
+ * Inventory W0 — warehouses, locations, stock balances, post movements.
+ * Stock truth only; product definition lives in ProductCatalog.
+ */
+class InventoryService
+{
+    public function listWarehouses(?string $companyId = null)
+    {
+        $q = InvWarehouse::query()->orderBy('code');
+        if ($companyId) {
+            $q->where('company_id', $companyId);
+        }
+
+        return $q->get();
+    }
+
+    public function createWarehouse(array $data): InvWarehouse
+    {
+        $tenantId = TenantContext::getInstance()->getTenantId();
+
+        $exists = InvWarehouse::where('company_id', $data['company_id'])
+            ->where('code', $data['code'])
+            ->exists();
+        if ($exists) {
+            throw new \InvalidArgumentException('کد انبار در این شرکت تکراری است.');
+        }
+
+        return InvWarehouse::create([
+            'warehouse_id' => (string) Str::uuid(),
+            'tenant_id' => $tenantId,
+            'company_id' => $data['company_id'],
+            'code' => $data['code'],
+            'name' => $data['name'],
+            'channel_partner_id' => $data['channel_partner_id'] ?? null,
+            'is_active' => array_key_exists('is_active', $data) ? (bool) $data['is_active'] : true,
+            'row_version' => 1,
+        ]);
+    }
+
+    public function updateWarehouse(string $id, array $data): InvWarehouse
+    {
+        $wh = InvWarehouse::where('warehouse_id', $id)->firstOrFail();
+
+        if (isset($data['code']) && $data['code'] !== $wh->code) {
+            $dup = InvWarehouse::where('company_id', $wh->company_id)
+                ->where('code', $data['code'])
+                ->where('warehouse_id', '!=', $id)
+                ->exists();
+            if ($dup) {
+                throw new \InvalidArgumentException('کد انبار در این شرکت تکراری است.');
+            }
+        }
+
+        $wh->update([
+            'code' => $data['code'] ?? $wh->code,
+            'name' => $data['name'] ?? $wh->name,
+            'channel_partner_id' => array_key_exists('channel_partner_id', $data) ? $data['channel_partner_id'] : $wh->channel_partner_id,
+            'is_active' => array_key_exists('is_active', $data) ? (bool) $data['is_active'] : $wh->is_active,
+            'row_version' => ((int) ($wh->row_version ?? 1)) + 1,
+        ]);
+
+        return $wh->fresh();
+    }
+
+    public function deleteWarehouse(string $id): void
+    {
+        $wh = InvWarehouse::where('warehouse_id', $id)->firstOrFail();
+        if ($wh->locations()->exists()) {
+            throw new \InvalidArgumentException('انبار دارای موقعیت است و قابل حذف نیست.');
+        }
+        $hasStock = InvStockBalance::where('warehouse_id', $id)
+            ->where(function ($q) {
+                $q->where('qty_on_hand', '!=', 0)->orWhere('qty_reserved', '!=', 0);
+            })
+            ->exists();
+        if ($hasStock) {
+            throw new \InvalidArgumentException('انبار دارای موجودی است و قابل حذف نیست.');
+        }
+        $wh->update(['row_version' => ((int) ($wh->row_version ?? 1)) + 1]);
+        $wh->delete();
+    }
+
+    public function listLocations(?string $warehouseId = null)
+    {
+        $q = InvLocation::query()->orderBy('code');
+        if ($warehouseId) {
+            $q->where('warehouse_id', $warehouseId);
+        }
+
+        return $q->get();
+    }
+
+    public function createLocation(string $warehouseId, array $data): InvLocation
+    {
+        $tenantId = TenantContext::getInstance()->getTenantId();
+        $wh = InvWarehouse::where('warehouse_id', $warehouseId)->firstOrFail();
+
+        if (InvLocation::where('warehouse_id', $warehouseId)->where('code', $data['code'])->exists()) {
+            throw new \InvalidArgumentException('کد موقعیت در این انبار تکراری است.');
+        }
+
+        return InvLocation::create([
+            'location_id' => (string) Str::uuid(),
+            'tenant_id' => $tenantId,
+            'warehouse_id' => $wh->warehouse_id,
+            'code' => $data['code'],
+            'name' => $data['name'],
+            'location_type' => (int) ($data['location_type'] ?? InvLocation::TYPE_STORAGE),
+            'is_active' => array_key_exists('is_active', $data) ? (bool) $data['is_active'] : true,
+            'created_at' => now(),
+            'row_version' => 1,
+        ]);
+    }
+
+    public function listStockBalances(array $filters = [])
+    {
+        $q = InvStockBalance::query()->orderBy('product_variant_id');
+
+        if (!empty($filters['company_id'])) {
+            $q->where('company_id', $filters['company_id']);
+        }
+        if (!empty($filters['warehouse_id'])) {
+            $q->where('warehouse_id', $filters['warehouse_id']);
+        }
+        if (!empty($filters['product_variant_id'])) {
+            $q->where('product_variant_id', $filters['product_variant_id']);
+        }
+
+        return $q->get();
+    }
+
+    /**
+     * Post an adjustment (movement_type=4): positive qty increases on-hand at to_* ;
+     * negative qty decreases at from_* (or to_* when only to is provided).
+     *
+     * Transfer (type=3): decreases from, increases to.
+     * Receipt (type=1): increases to.
+     * Issue (type=2): decreases from.
+     */
+    public function postMovement(array $data): InvMovement
+    {
+        $tenantId = TenantContext::getInstance()->getTenantId();
+        $type = (int) $data['movement_type'];
+        $lines = $data['lines'] ?? [];
+
+        if ($lines === []) {
+            throw new \InvalidArgumentException('حداقل یک سطر حرکت الزامی است.');
+        }
+
+        return DB::transaction(function () use ($tenantId, $data, $type, $lines) {
+            $movement = InvMovement::create([
+                'movement_id' => (string) Str::uuid(),
+                'tenant_id' => $tenantId,
+                'company_id' => $data['company_id'],
+                'movement_number' => $data['movement_number'] ?? null,
+                'movement_type' => $type,
+                'status' => InvMovement::STATUS_POSTED,
+                'source_document_type' => $data['source_document_type'] ?? null,
+                'source_document_id' => $data['source_document_id'] ?? null,
+                'notes' => $data['notes'] ?? null,
+                'posted_at' => now(),
+                'row_version' => 1,
+            ]);
+
+            $lineNo = 1;
+            foreach ($lines as $line) {
+                $qty = (float) $line['qty'];
+                if ($qty == 0.0) {
+                    throw new \InvalidArgumentException('مقدار سطر حرکت نمی‌تواند صفر باشد.');
+                }
+
+                $variantId = $line['product_variant_id'];
+                $fromWh = $line['from_warehouse_id'] ?? null;
+                $fromLoc = $line['from_location_id'] ?? null;
+                $toWh = $line['to_warehouse_id'] ?? null;
+                $toLoc = $line['to_location_id'] ?? null;
+                $batchId = $line['batch_id'] ?? null;
+
+                InvMovementLine::create([
+                    'movement_line_id' => (string) Str::uuid(),
+                    'tenant_id' => $tenantId,
+                    'movement_id' => $movement->movement_id,
+                    'product_variant_id' => $variantId,
+                    'qty' => abs($qty),
+                    'from_warehouse_id' => $fromWh,
+                    'from_location_id' => $fromLoc,
+                    'to_warehouse_id' => $toWh,
+                    'to_location_id' => $toLoc,
+                    'batch_id' => $batchId,
+                    'line_no' => $lineNo++,
+                    'row_version' => 1,
+                ]);
+
+                match ($type) {
+                    InvMovement::TYPE_RECEIPT => $this->applyDelta(
+                        $data['company_id'], $toWh, $toLoc, $variantId, $batchId, abs($qty)
+                    ),
+                    InvMovement::TYPE_ISSUE => $this->applyDelta(
+                        $data['company_id'], $fromWh, $fromLoc, $variantId, $batchId, -abs($qty)
+                    ),
+                    InvMovement::TYPE_TRANSFER => $this->applyTransfer(
+                        $data['company_id'], $fromWh, $fromLoc, $toWh, $toLoc, $variantId, $batchId, abs($qty)
+                    ),
+                    InvMovement::TYPE_ADJUST => $this->applyAdjust(
+                        $data['company_id'], $line, $variantId, $batchId, $qty
+                    ),
+                    default => throw new \InvalidArgumentException('نوع حرکت نامعتبر است.'),
+                };
+            }
+
+            return $movement->load('lines');
+        });
+    }
+
+    private function applyAdjust(string $companyId, array $line, string $variantId, ?string $batchId, float $signedQty): void
+    {
+        if ($signedQty > 0) {
+            $wh = $line['to_warehouse_id'] ?? $line['from_warehouse_id'] ?? null;
+            $loc = $line['to_location_id'] ?? $line['from_location_id'] ?? null;
+            if (!$wh) {
+                throw new \InvalidArgumentException('انبار مقصد برای افزایش موجودی الزامی است.');
+            }
+            $this->applyDelta($companyId, $wh, $loc, $variantId, $batchId, $signedQty);
+
+            return;
+        }
+
+        $wh = $line['from_warehouse_id'] ?? $line['to_warehouse_id'] ?? null;
+        $loc = $line['from_location_id'] ?? $line['to_location_id'] ?? null;
+        if (!$wh) {
+            throw new \InvalidArgumentException('انبار مبدأ برای کاهش موجودی الزامی است.');
+        }
+        $this->applyDelta($companyId, $wh, $loc, $variantId, $batchId, $signedQty);
+    }
+
+    private function applyTransfer(
+        string $companyId,
+        ?string $fromWh,
+        ?string $fromLoc,
+        ?string $toWh,
+        ?string $toLoc,
+        string $variantId,
+        ?string $batchId,
+        float $qty
+    ): void {
+        if (!$fromWh || !$toWh) {
+            throw new \InvalidArgumentException('انتقال نیازمند انبار مبدأ و مقصد است.');
+        }
+        $this->applyDelta($companyId, $fromWh, $fromLoc, $variantId, $batchId, -$qty);
+        $this->applyDelta($companyId, $toWh, $toLoc, $variantId, $batchId, $qty);
+    }
+
+    private function applyDelta(
+        string $companyId,
+        ?string $warehouseId,
+        ?string $locationId,
+        string $variantId,
+        ?string $batchId,
+        float $delta
+    ): void {
+        if (!$warehouseId) {
+            throw new \InvalidArgumentException('شناسه انبار برای به‌روزرسانی موجودی الزامی است.');
+        }
+
+        $tenantId = TenantContext::getInstance()->getTenantId();
+
+        $q = InvStockBalance::query()
+            ->where('company_id', $companyId)
+            ->where('warehouse_id', $warehouseId)
+            ->where('product_variant_id', $variantId);
+
+        if ($locationId) {
+            $q->where('location_id', $locationId);
+        } else {
+            $q->whereNull('location_id');
+        }
+
+        if ($batchId) {
+            $q->where('batch_id', $batchId);
+        } else {
+            $q->whereNull('batch_id');
+        }
+
+        $balance = $q->lockForUpdate()->first();
+
+        if (!$balance) {
+            if ($delta < 0) {
+                throw new \InvalidArgumentException('موجودی کافی نیست.');
+            }
+            $onHand = $delta;
+            InvStockBalance::create([
+                'stock_balance_id' => (string) Str::uuid(),
+                'tenant_id' => $tenantId,
+                'company_id' => $companyId,
+                'warehouse_id' => $warehouseId,
+                'location_id' => $locationId,
+                'product_variant_id' => $variantId,
+                'batch_id' => $batchId,
+                'qty_on_hand' => $onHand,
+                'qty_reserved' => 0,
+                'qty_available' => $onHand,
+                'updated_at' => now(),
+                'row_version' => 1,
+            ]);
+
+            return;
+        }
+
+        $newOnHand = (float) $balance->qty_on_hand + $delta;
+        if ($newOnHand < -0.00005) {
+            throw new \InvalidArgumentException('موجودی کافی نیست.');
+        }
+
+        $reserved = (float) $balance->qty_reserved;
+        $balance->update([
+            'qty_on_hand' => $newOnHand,
+            'qty_available' => $newOnHand - $reserved,
+            'updated_at' => now(),
+            'row_version' => ((int) ($balance->row_version ?? 1)) + 1,
+        ]);
+    }
+}

@@ -14,10 +14,10 @@ class UpdateWarehouseRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'name'       => ['sometimes', 'required', 'string', 'max:200'],
-            'branch_id'  => ['sometimes', 'required', 'uuid'],
-            'is_bonded'  => ['sometimes', 'boolean'],
-            'status'     => ['sometimes', 'integer', 'in:1,2'],
+            'code' => ['sometimes', 'string', 'max:50'],
+            'name' => ['sometimes', 'string', 'max:200'],
+            'channel_partner_id' => ['nullable', 'uuid'],
+            'is_active' => ['sometimes', 'boolean'],
         ];
     }
 }
