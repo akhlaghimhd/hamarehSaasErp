@@ -8,6 +8,8 @@ Route::middleware(['auth:sanctum', 'tenant.context', 'load.scopes'])->group(func
         ->middleware('permission:pricing.list.view');
     Route::post('price-lists', [PricingController::class, 'store'])
         ->middleware('permission:pricing.list.manage');
+    Route::get('price-lists/{priceListId}/items', [PricingController::class, 'items'])
+        ->middleware('permission:pricing.list.view');
     Route::post('price-lists/{priceListId}/items', [PricingController::class, 'addItem'])
         ->middleware('permission:pricing.list.manage');
     Route::post('resolve', [PricingController::class, 'resolve'])
