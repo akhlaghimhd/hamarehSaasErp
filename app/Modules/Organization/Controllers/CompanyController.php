@@ -22,8 +22,10 @@ class CompanyController extends Controller
     {
         $membership = strtolower((string) $request->query('membership', 'active'));
         $onlyTrashed = in_array($membership, ['deleted', 'trashed'], true);
+        $light = filter_var($request->query('light', false), FILTER_VALIDATE_BOOLEAN)
+            || strtolower((string) $request->query('mode', '')) === 'lookup';
 
-        $companies = $this->companyService->getAllCompanies($onlyTrashed);
+        $companies = $this->companyService->getAllCompanies($onlyTrashed, $light);
 
         return response()->json([
             'status' => 'success',
@@ -45,7 +47,6 @@ class CompanyController extends Controller
 
     public function show(string $companyId): JsonResponse
     {
-        // Include soft-deleted so detail page can open deleted companies (read-only).
         $company = $this->companyService->getCompanyById($companyId, true);
 
         if (!$company) {
