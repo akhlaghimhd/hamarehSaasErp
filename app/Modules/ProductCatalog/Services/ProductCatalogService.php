@@ -228,6 +228,10 @@ class ProductCatalogService
             }
         }
 
+        if (array_key_exists('is_active', $data) && ! (bool) $data['is_active'] && $variant->is_active) {
+            $this->assertNoOpenDocumentOnVariant($variantId);
+        }
+
         $variant->update([
             'sku' => $data['sku'] ?? $variant->sku,
             'barcode' => array_key_exists('barcode', $data) ? $data['barcode'] : $variant->barcode,
@@ -254,8 +258,99 @@ class ProductCatalogService
             throw new \InvalidArgumentException('حداقل یک واحد فروش فعال برای هر محصول الزامی است.');
         }
 
+        $this->assertNoOpenDocumentOnVariant($variantId);
+
         $variant->update(['row_version' => ((int) ($variant->row_version ?? 1)) + 1]);
         $variant->delete();
+    }
+
+    public function forceDeleteVariant(string $variantId): void
+    {
+        $variant = ProductVariant::onlyTrashed()
+            ->where('product_variant_id', $variantId)
+            ->firstOrFail();
+
+        $this->assertNoOpenDocumentOnVariant($variantId, true);
+
+        DB::transaction(function () use ($variant, $variantId) {
+            if (\Illuminate\Support\Facades\Schema::hasTable('product_variant_attribute_values')) {
+                DB::table('product_variant_attribute_values')
+                    ->where('product_variant_id', $variantId)
+                    ->delete();
+            }
+            $variant->forceDelete();
+        });
+    }
+
+    private function assertNoOpenDocumentOnVariant(string $variantId, bool $includeTrashedVariant = false): void
+    {
+        $openStatuses = [1, 2, 'open', 'confirmed', 'processing', 'partial', 'draft', 'released', 'in_progress'];
+
+        if (\Illuminate\Support\Facades\Schema::hasTable('sales_order_items')
+            && \Illuminate\Support\Facades\Schema::hasTable('sales_orders')) {
+            $q = DB::table('sales_order_items as soi')
+                ->join('sales_orders as so', 'so.sales_order_id', '=', 'soi.sales_order_id')
+                ->where('soi.product_variant_id', $variantId)
+                ->whereNull('soi.deleted_at');
+            if (\Illuminate\Support\Facades\Schema::hasColumn('sales_orders', 'status')) {
+                $q->whereIn('so.status', $openStatuses);
+            }
+            if (\Illuminate\Support\Facades\Schema::hasColumn('sales_orders', 'deleted_at')) {
+                $q->whereNull('so.deleted_at');
+            }
+            if ($q->exists()) {
+                throw new \InvalidArgumentException('این واحد فروش در سفارش فروش باز استفاده شده و حذف/غیرفعال مجاز نیست.');
+            }
+        }
+
+        if (\Illuminate\Support\Facades\Schema::hasTable('inv_stock_reservations')) {
+            $rq = DB::table('inv_stock_reservations')
+                ->where('product_variant_id', $variantId);
+            if (\Illuminate\Support\Facades\Schema::hasColumn('inv_stock_reservations', 'quantity_reserved')) {
+                $rq->where('quantity_reserved', '>', 0);
+            }
+            if (\Illuminate\Support\Facades\Schema::hasColumn('inv_stock_reservations', 'deleted_at')) {
+                $rq->whereNull('deleted_at');
+            }
+            if ($rq->exists()) {
+                throw new \InvalidArgumentException('این واحد فروش رزرو موجودی باز دارد و حذف/غیرفعال مجاز نیست.');
+            }
+        }
+
+        if (\Illuminate\Support\Facades\Schema::hasTable('purchase_order_items')
+            && \Illuminate\Support\Facades\Schema::hasTable('purchase_orders')) {
+            $pq = DB::table('purchase_order_items as poi')
+                ->join('purchase_orders as po', 'po.purchase_order_id', '=', 'poi.purchase_order_id')
+                ->where('poi.product_variant_id', $variantId);
+            if (\Illuminate\Support\Facades\Schema::hasColumn('purchase_order_items', 'deleted_at')) {
+                $pq->whereNull('poi.deleted_at');
+            }
+            if (\Illuminate\Support\Facades\Schema::hasColumn('purchase_orders', 'status')) {
+                $pq->whereIn('po.status', $openStatuses);
+            }
+            if ($pq->exists()) {
+                throw new \InvalidArgumentException('این واحد فروش در سفارش خرید باز استفاده شده و حذف/غیرفعال مجاز نیست.');
+            }
+        }
+
+        if (\Illuminate\Support\Facades\Schema::hasTable('mfg_production_orders')) {
+            $mq = DB::table('mfg_production_orders')
+                ->where(function ($w) use ($variantId) {
+                    $w->where('finished_variant_id', $variantId);
+                    if (\Illuminate\Support\Facades\Schema::hasColumn('mfg_production_orders', 'product_variant_id')) {
+                        $w->orWhere('product_variant_id', $variantId);
+                    }
+                });
+            if (\Illuminate\Support\Facades\Schema::hasColumn('mfg_production_orders', 'status')) {
+                $mq->whereIn('status', $openStatuses);
+            }
+            if (\Illuminate\Support\Facades\Schema::hasColumn('mfg_production_orders', 'deleted_at')) {
+                $mq->whereNull('deleted_at');
+            }
+            if ($mq->exists()) {
+                throw new \InvalidArgumentException('این واحد فروش در سفارش تولید باز استفاده شده و حذف/غیرفعال مجاز نیست.');
+            }
+        }
     }
 
     private function createVariantInternal(ProductTemplate $template, array $data): ProductVariant
