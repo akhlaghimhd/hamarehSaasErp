@@ -3,12 +3,16 @@
 namespace App\Modules\ProductCatalog\Controllers;
 
 use App\Base\Controller;
+use App\Modules\ProductCatalog\Requests\SetTemplateAttributeMatrixRequest;
+use App\Modules\ProductCatalog\Requests\StoreProductAttributeRequest;
+use App\Modules\ProductCatalog\Requests\StoreProductAttributeValueRequest;
 use App\Modules\ProductCatalog\Requests\StoreProductCategoryRequest;
 use App\Modules\ProductCatalog\Requests\StoreProductTemplateRequest;
 use App\Modules\ProductCatalog\Requests\StoreProductVariantRequest;
 use App\Modules\ProductCatalog\Requests\UpdateProductCategoryRequest;
 use App\Modules\ProductCatalog\Requests\UpdateProductTemplateRequest;
 use App\Modules\ProductCatalog\Requests\UpdateProductVariantRequest;
+use App\Modules\ProductCatalog\Services\ProductAttributeService;
 use App\Modules\ProductCatalog\Services\ProductCatalogService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -16,7 +20,8 @@ use Illuminate\Http\Request;
 class ProductCatalogController extends Controller
 {
     public function __construct(
-        private readonly ProductCatalogService $service
+        private readonly ProductCatalogService $service,
+        private readonly ProductAttributeService $attributeService,
     ) {
     }
 
@@ -75,7 +80,7 @@ class ProductCatalogController extends Controller
     public function templatesShow(string $productTemplateId): JsonResponse
     {
         $template = $this->service->getTemplate($productTemplateId, true);
-        if (!$template) {
+        if (! $template) {
             return response()->json(['status' => 'error', 'message' => 'قالب محصول یافت نشد.'], 404);
         }
 
@@ -154,5 +159,72 @@ class ProductCatalogController extends Controller
             'status' => 'success',
             'message' => 'Variant حذف شد.',
         ]);
+    }
+
+    public function attributesIndex(): JsonResponse
+    {
+        return response()->json([
+            'status' => 'success',
+            'data' => $this->attributeService->listAttributes(true),
+        ]);
+    }
+
+    public function attributesStore(StoreProductAttributeRequest $request): JsonResponse
+    {
+        $attr = $this->attributeService->createAttribute($request->validated());
+
+        return response()->json([
+            'status' => 'success',
+            'message' => 'ویژگی ایجاد شد.',
+            'data' => $attr,
+        ], 201);
+    }
+
+    public function attributeValuesStore(string $productAttributeId, StoreProductAttributeValueRequest $request): JsonResponse
+    {
+        $val = $this->attributeService->createAttributeValue($productAttributeId, $request->validated());
+
+        return response()->json([
+            'status' => 'success',
+            'message' => 'مقدار ویژگی ایجاد شد.',
+            'data' => $val,
+        ], 201);
+    }
+
+    public function templateMatrixShow(string $productTemplateId): JsonResponse
+    {
+        return response()->json([
+            'status' => 'success',
+            'data' => $this->attributeService->getTemplateMatrix($productTemplateId),
+        ]);
+    }
+
+    public function templateMatrixUpdate(string $productTemplateId, SetTemplateAttributeMatrixRequest $request): JsonResponse
+    {
+        $data = $this->attributeService->setTemplateMatrix(
+            $productTemplateId,
+            $request->validated()['attributes']
+        );
+
+        return response()->json([
+            'status' => 'success',
+            'message' => 'ماتریس ویژگی قالب ذخیره شد.',
+            'data' => $data,
+        ]);
+    }
+
+    public function generateVariants(string $productTemplateId): JsonResponse
+    {
+        $result = $this->attributeService->generateVariants($productTemplateId);
+
+        return response()->json([
+            'status' => 'success',
+            'message' => sprintf(
+                '%d واحد فروش ساخته شد (%d از قبل موجود بود).',
+                $result['created'],
+                $result['skipped']
+            ),
+            'data' => $result,
+        ], 201);
     }
 }
