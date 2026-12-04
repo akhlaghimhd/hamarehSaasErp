@@ -18,15 +18,33 @@ class PricingController extends Controller
 
     public function index(Request $request): JsonResponse
     {
+        $companyId = $request->query('company_id');
+        if (! is_string($companyId) || $companyId === '') {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'پارامتر company_id برای فهرست لیست قیمت الزامی است.',
+            ], 422);
+        }
+
+        try {
+            $data = $this->service->listPriceLists($companyId);
+        } catch (\InvalidArgumentException $e) {
+            return response()->json(['status' => 'error', 'message' => $e->getMessage()], 422);
+        }
+
         return response()->json([
             'status' => 'success',
-            'data' => $this->service->listPriceLists($request->query('company_id')),
+            'data' => $data,
         ]);
     }
 
     public function store(StorePriceListRequest $request): JsonResponse
     {
-        $list = $this->service->createPriceList($request->validated());
+        try {
+            $list = $this->service->createPriceList($request->validated());
+        } catch (\InvalidArgumentException $e) {
+            return response()->json(['status' => 'error', 'message' => $e->getMessage()], 422);
+        }
 
         return response()->json([
             'status' => 'success',
@@ -37,11 +55,15 @@ class PricingController extends Controller
 
     public function addItem(string $priceListId, AddPriceListItemRequest $request): JsonResponse
     {
-        $item = $this->service->addItem($priceListId, $request->validated());
+        try {
+            $item = $this->service->addItem($priceListId, $request->validated());
+        } catch (\InvalidArgumentException $e) {
+            return response()->json(['status' => 'error', 'message' => $e->getMessage()], 422);
+        }
 
         return response()->json([
             'status' => 'success',
-            'message' => 'قلم قیمت اضافه شد.',
+            'message' => 'قلم قیمت ذخیره شد.',
             'data' => $item,
         ], 201);
     }
@@ -49,13 +71,17 @@ class PricingController extends Controller
     public function resolve(ResolvePriceRequest $request): JsonResponse
     {
         $v = $request->validated();
-        $result = $this->service->resolvePrice(
-            $v['company_id'],
-            $v['product_variant_id'],
-            (float) ($v['qty'] ?? 1),
-            $v['price_list_id'] ?? null,
-            $v['uom_code'] ?? null,
-        );
+        try {
+            $result = $this->service->resolvePrice(
+                $v['company_id'],
+                $v['product_variant_id'],
+                (float) ($v['qty'] ?? 1),
+                $v['price_list_id'] ?? null,
+                $v['uom_code'] ?? null,
+            );
+        } catch (\InvalidArgumentException $e) {
+            return response()->json(['status' => 'error', 'message' => $e->getMessage()], 422);
+        }
 
         return response()->json(['status' => 'success', 'data' => $result]);
     }

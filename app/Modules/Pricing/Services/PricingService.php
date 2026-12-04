@@ -9,14 +9,20 @@ use Illuminate\Support\Str;
 
 class PricingService
 {
+    /**
+     * List price lists for one company only (holding isolation at company boundary).
+     */
     public function listPriceLists(?string $companyId = null)
     {
-        $q = PriceList::query()->orderBy('code');
-        if ($companyId) {
-            $q->where('company_id', $companyId);
+        if (! $companyId) {
+            throw new \InvalidArgumentException('شناسه شرکت برای فهرست لیست قیمت الزامی است.');
         }
 
-        return $q->get();
+        return PriceList::query()
+            ->where('company_id', $companyId)
+            ->orderByDesc('is_default')
+            ->orderBy('code')
+            ->get();
     }
 
     public function createPriceList(array $data): PriceList
@@ -59,13 +65,30 @@ class PricingService
         $tenantId = TenantContext::getInstance()->getTenantId();
         $list = PriceList::where('price_list_id', $priceListId)->firstOrFail();
 
+        $minQty = $data['min_qty'] ?? 1;
+        $uom = $data['uom_code'];
+
+        $existing = PriceListItem::query()
+            ->where('price_list_id', $list->price_list_id)
+            ->where('product_variant_id', $data['product_variant_id'])
+            ->where('uom_code', $uom)
+            ->where('min_qty', $minQty)
+            ->first();
+
+        if ($existing) {
+            $existing->unit_price = $data['unit_price'];
+            $existing->save();
+
+            return $existing->fresh();
+        }
+
         return PriceListItem::create([
             'price_list_item_id' => (string) Str::uuid(),
             'tenant_id' => $tenantId,
             'price_list_id' => $list->price_list_id,
             'product_variant_id' => $data['product_variant_id'],
-            'uom_code' => $data['uom_code'],
-            'min_qty' => $data['min_qty'] ?? 1,
+            'uom_code' => $uom,
+            'min_qty' => $minQty,
             'unit_price' => $data['unit_price'],
             'created_at' => now(),
         ]);
@@ -97,6 +120,11 @@ class PricingService
             throw new \InvalidArgumentException('لیست قیمت فعالی برای این شرکت یافت نشد.');
         }
 
+        // جلوگیری از resolve لیست شرکت دیگر با company_id اشتباه
+        if ((string) $list->company_id !== (string) $companyId) {
+            throw new \InvalidArgumentException('لیست قیمت متعلق به این شرکت نیست.');
+        }
+
         $itemQuery = PriceListItem::query()
             ->where('price_list_id', $list->price_list_id)
             ->where('product_variant_id', $productVariantId)
@@ -115,6 +143,7 @@ class PricingService
         return [
             'price_list_id' => $list->price_list_id,
             'price_list_code' => $list->code,
+            'company_id' => $list->company_id,
             'product_variant_id' => $productVariantId,
             'uom_code' => $item->uom_code,
             'min_qty' => $item->min_qty,
