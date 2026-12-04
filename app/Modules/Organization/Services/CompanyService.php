@@ -103,9 +103,28 @@ class CompanyService
         return $company;
     }
 
-    public function getAllCompanies(bool $onlyTrashed = false)
+    public function getAllCompanies(bool $onlyTrashed = false, bool $light = false)
     {
-        $q = Company::query()->withCount(['branches', 'departments', 'children']);
+        $q = Company::query();
+
+        if ($light) {
+            $q->select([
+                'company_id',
+                'tenant_id',
+                'code',
+                'name',
+                'legal_name',
+                'is_primary',
+                'is_active',
+                'parent_company_id',
+                'entity_kind',
+                'status',
+                'created_at',
+                'deleted_at',
+            ]);
+        } else {
+            $q->withCount(['branches', 'departments', 'children']);
+        }
 
         if ($onlyTrashed) {
             $q->onlyTrashed();
@@ -346,7 +365,7 @@ class CompanyService
         if ($selfId !== null && $parentId === $selfId) {
             throw new \Exception('شرکت نمی‌تواند والد خودش باشد.');
         }
-        $parent = Company::where('tenant_id', $tenantId)->where('company_id', $parentId)->first();
+        $parent = Company::where('tenant_id', $tenantId)->where('company_id', $selfId ? $parentId : $parentId)->first();
         if (! $parent) {
             throw new \Exception('شرکت والد یافت نشد.');
         }
