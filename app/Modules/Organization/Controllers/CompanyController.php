@@ -22,11 +22,8 @@ class CompanyController extends Controller
     {
         $membership = strtolower((string) $request->query('membership', 'active'));
         $onlyTrashed = in_array($membership, ['deleted', 'trashed'], true);
-        // light=1 | mode=lookup → skip branch/department counts (commercial dropdowns / pricing)
-        $light = filter_var($request->query('light', false), FILTER_VALIDATE_BOOLEAN)
-            || strtolower((string) $request->query('mode', '')) === 'lookup';
 
-        $companies = $this->companyService->getAllCompanies($onlyTrashed, $light);
+        $companies = $this->companyService->getAllCompanies($onlyTrashed);
 
         return response()->json([
             'status' => 'success',
