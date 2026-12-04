@@ -6,6 +6,7 @@ use App\Base\Controller;
 use App\Modules\Pricing\Requests\AddPriceListItemRequest;
 use App\Modules\Pricing\Requests\ResolvePriceRequest;
 use App\Modules\Pricing\Requests\StorePriceListRequest;
+use App\Modules\Pricing\Requests\UpdatePriceListRequest;
 use App\Modules\Pricing\Services\PricingService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -26,8 +27,10 @@ class PricingController extends Controller
             ], 422);
         }
 
+        $onlyTrashed = filter_var($request->query('only_trashed'), FILTER_VALIDATE_BOOLEAN);
+
         try {
-            $data = $this->service->listPriceLists($companyId);
+            $data = $this->service->listPriceLists($companyId, $onlyTrashed);
         } catch (\InvalidArgumentException $e) {
             return response()->json(['status' => 'error', 'message' => $e->getMessage()], 422);
         }
@@ -51,6 +54,52 @@ class PricingController extends Controller
             'message' => 'لیست قیمت ایجاد شد.',
             'data' => $list,
         ], 201);
+    }
+
+    public function update(string $priceListId, UpdatePriceListRequest $request): JsonResponse
+    {
+        try {
+            $list = $this->service->updatePriceList($priceListId, $request->validated());
+        } catch (\InvalidArgumentException $e) {
+            return response()->json(['status' => 'error', 'message' => $e->getMessage()], 422);
+        } catch (\Illuminate\Database\Eloquent\ModelNotFoundException $e) {
+            return response()->json(['status' => 'error', 'message' => 'لیست قیمت یافت نشد.'], 404);
+        }
+
+        return response()->json([
+            'status' => 'success',
+            'message' => 'لیست قیمت به‌روزرسانی شد.',
+            'data' => $list,
+        ]);
+    }
+
+    public function destroy(string $priceListId): JsonResponse
+    {
+        try {
+            $this->service->softDeletePriceList($priceListId);
+        } catch (\Illuminate\Database\Eloquent\ModelNotFoundException $e) {
+            return response()->json(['status' => 'error', 'message' => 'لیست قیمت یافت نشد.'], 404);
+        }
+
+        return response()->json([
+            'status' => 'success',
+            'message' => 'لیست قیمت به سطل حذف منتقل شد.',
+        ]);
+    }
+
+    public function restore(string $priceListId): JsonResponse
+    {
+        try {
+            $list = $this->service->restorePriceList($priceListId);
+        } catch (\Illuminate\Database\Eloquent\ModelNotFoundException $e) {
+            return response()->json(['status' => 'error', 'message' => 'لیست حذف‌شده یافت نشد.'], 404);
+        }
+
+        return response()->json([
+            'status' => 'success',
+            'message' => 'لیست قیمت بازیابی شد.',
+            'data' => $list,
+        ]);
     }
 
     public function items(string $priceListId, Request $request): JsonResponse
