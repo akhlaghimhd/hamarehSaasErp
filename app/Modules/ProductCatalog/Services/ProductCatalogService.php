@@ -284,72 +284,103 @@ class ProductCatalogService
 
     private function assertNoOpenDocumentOnVariant(string $variantId, bool $includeTrashedVariant = false): void
     {
-        $openStatuses = [1, 2, 'open', 'confirmed', 'processing', 'partial', 'draft', 'released', 'in_progress'];
+        try {
+            // سفارش فروش
+            if (\Illuminate\Support\Facades\Schema::hasTable('sales_order_items')
+                && \Illuminate\Support\Facades\Schema::hasTable('sales_orders')
+                && \Illuminate\Support\Facades\Schema::hasColumn('sales_order_items', 'product_variant_id')) {
+                $q = DB::table('sales_order_items as soi')
+                    ->join('sales_orders as so', 'so.sales_order_id', '=', 'soi.sales_order_id')
+                    ->where('soi.product_variant_id', $variantId);
+                if (\Illuminate\Support\Facades\Schema::hasColumn('sales_order_items', 'deleted_at')) {
+                    $q->whereNull('soi.deleted_at');
+                }
+                if (\Illuminate\Support\Facades\Schema::hasColumn('sales_orders', 'deleted_at')) {
+                    $q->whereNull('so.deleted_at');
+                }
+                if (\Illuminate\Support\Facades\Schema::hasColumn('sales_orders', 'status')) {
+                    $q->whereNotIn('so.status', [4, 5, 0, '4', '5', '0', 'completed', 'cancelled', 'canceled', 'closed']);
+                }
+                if ($q->exists()) {
+                    throw new \InvalidArgumentException('این واحد فروش در سفارش فروش باز استفاده شده و حذف/غیرفعال مجاز نیست.');
+                }
+            }
 
-        if (\Illuminate\Support\Facades\Schema::hasTable('sales_order_items')
-            && \Illuminate\Support\Facades\Schema::hasTable('sales_orders')) {
-            $q = DB::table('sales_order_items as soi')
-                ->join('sales_orders as so', 'so.sales_order_id', '=', 'soi.sales_order_id')
-                ->where('soi.product_variant_id', $variantId)
-                ->whereNull('soi.deleted_at');
-            if (\Illuminate\Support\Facades\Schema::hasColumn('sales_orders', 'status')) {
-                $q->whereIn('so.status', $openStatuses);
+            // رزرو موجودی — ستون واقعی qty_reserved
+            if (\Illuminate\Support\Facades\Schema::hasTable('inv_stock_reservations')
+                && \Illuminate\Support\Facades\Schema::hasColumn('inv_stock_reservations', 'product_variant_id')) {
+                $rq = DB::table('inv_stock_reservations')
+                    ->where('product_variant_id', $variantId);
+                if (\Illuminate\Support\Facades\Schema::hasColumn('inv_stock_reservations', 'qty_reserved')) {
+                    $rq->where('qty_reserved', '>', 0);
+                } elseif (\Illuminate\Support\Facades\Schema::hasColumn('inv_stock_reservations', 'quantity_reserved')) {
+                    $rq->where('quantity_reserved', '>', 0);
+                }
+                if (\Illuminate\Support\Facades\Schema::hasColumn('inv_stock_reservations', 'status')) {
+                    $rq->where('status', 1);
+                }
+                if (\Illuminate\Support\Facades\Schema::hasColumn('inv_stock_reservations', 'deleted_at')) {
+                    $rq->whereNull('deleted_at');
+                }
+                if ($rq->exists()) {
+                    throw new \InvalidArgumentException('این واحد فروش رزرو موجودی باز دارد و حذف/غیرفعال مجاز نیست.');
+                }
             }
-            if (\Illuminate\Support\Facades\Schema::hasColumn('sales_orders', 'deleted_at')) {
-                $q->whereNull('so.deleted_at');
-            }
-            if ($q->exists()) {
-                throw new \InvalidArgumentException('این واحد فروش در سفارش فروش باز استفاده شده و حذف/غیرفعال مجاز نیست.');
-            }
-        }
 
-        if (\Illuminate\Support\Facades\Schema::hasTable('inv_stock_reservations')) {
-            $rq = DB::table('inv_stock_reservations')
-                ->where('product_variant_id', $variantId);
-            if (\Illuminate\Support\Facades\Schema::hasColumn('inv_stock_reservations', 'quantity_reserved')) {
-                $rq->where('quantity_reserved', '>', 0);
+            // سفارش خرید
+            if (\Illuminate\Support\Facades\Schema::hasTable('purchase_order_items')
+                && \Illuminate\Support\Facades\Schema::hasTable('purchase_orders')
+                && \Illuminate\Support\Facades\Schema::hasColumn('purchase_order_items', 'product_variant_id')) {
+                $pq = DB::table('purchase_order_items as poi')
+                    ->join('purchase_orders as po', 'po.purchase_order_id', '=', 'poi.purchase_order_id')
+                    ->where('poi.product_variant_id', $variantId);
+                if (\Illuminate\Support\Facades\Schema::hasColumn('purchase_order_items', 'deleted_at')) {
+                    $pq->whereNull('poi.deleted_at');
+                }
+                if (\Illuminate\Support\Facades\Schema::hasColumn('purchase_orders', 'deleted_at')) {
+                    $pq->whereNull('po.deleted_at');
+                }
+                if (\Illuminate\Support\Facades\Schema::hasColumn('purchase_orders', 'status')) {
+                    $pq->whereNotIn('po.status', [4, 5, 0, '4', '5', '0', 'completed', 'cancelled', 'canceled', 'closed']);
+                }
+                if ($pq->exists()) {
+                    throw new \InvalidArgumentException('این واحد فروش در سفارش خرید باز استفاده شده و حذف/غیرفعال مجاز نیست.');
+                }
             }
-            if (\Illuminate\Support\Facades\Schema::hasColumn('inv_stock_reservations', 'deleted_at')) {
-                $rq->whereNull('deleted_at');
-            }
-            if ($rq->exists()) {
-                throw new \InvalidArgumentException('این واحد فروش رزرو موجودی باز دارد و حذف/غیرفعال مجاز نیست.');
-            }
-        }
 
-        if (\Illuminate\Support\Facades\Schema::hasTable('purchase_order_items')
-            && \Illuminate\Support\Facades\Schema::hasTable('purchase_orders')) {
-            $pq = DB::table('purchase_order_items as poi')
-                ->join('purchase_orders as po', 'po.purchase_order_id', '=', 'poi.purchase_order_id')
-                ->where('poi.product_variant_id', $variantId);
-            if (\Illuminate\Support\Facades\Schema::hasColumn('purchase_order_items', 'deleted_at')) {
-                $pq->whereNull('poi.deleted_at');
-            }
-            if (\Illuminate\Support\Facades\Schema::hasColumn('purchase_orders', 'status')) {
-                $pq->whereIn('po.status', $openStatuses);
-            }
-            if ($pq->exists()) {
-                throw new \InvalidArgumentException('این واحد فروش در سفارش خرید باز استفاده شده و حذف/غیرفعال مجاز نیست.');
-            }
-        }
-
-        if (\Illuminate\Support\Facades\Schema::hasTable('mfg_production_orders')) {
-            $mq = DB::table('mfg_production_orders')
-                ->where(function ($w) use ($variantId) {
-                    $w->where('finished_variant_id', $variantId);
+            // سفارش تولید
+            if (\Illuminate\Support\Facades\Schema::hasTable('mfg_production_orders')) {
+                $mq = DB::table('mfg_production_orders');
+                $mq->where(function ($w) use ($variantId) {
+                    $hasAny = false;
+                    if (\Illuminate\Support\Facades\Schema::hasColumn('mfg_production_orders', 'finished_variant_id')) {
+                        $w->orWhere('finished_variant_id', $variantId);
+                        $hasAny = true;
+                    }
                     if (\Illuminate\Support\Facades\Schema::hasColumn('mfg_production_orders', 'product_variant_id')) {
                         $w->orWhere('product_variant_id', $variantId);
+                        $hasAny = true;
+                    }
+                    if (! $hasAny) {
+                        $w->whereRaw('1 = 0');
                     }
                 });
-            if (\Illuminate\Support\Facades\Schema::hasColumn('mfg_production_orders', 'status')) {
-                $mq->whereIn('status', $openStatuses);
+                if (\Illuminate\Support\Facades\Schema::hasColumn('mfg_production_orders', 'status')) {
+                    $mq->whereNotIn('status', [0, 4, '0', '4', 'completed', 'cancelled', 'canceled']);
+                }
+                if (\Illuminate\Support\Facades\Schema::hasColumn('mfg_production_orders', 'deleted_at')) {
+                    $mq->whereNull('deleted_at');
+                }
+                if ($mq->exists()) {
+                    throw new \InvalidArgumentException('این واحد فروش در سفارش تولید باز استفاده شده و حذف/غیرفعال مجاز نیست.');
+                }
             }
-            if (\Illuminate\Support\Facades\Schema::hasColumn('mfg_production_orders', 'deleted_at')) {
-                $mq->whereNull('deleted_at');
-            }
-            if ($mq->exists()) {
-                throw new \InvalidArgumentException('این واحد فروش در سفارش تولید باز استفاده شده و حذف/غیرفعال مجاز نیست.');
-            }
+        } catch (\InvalidArgumentException $e) {
+            throw $e;
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::warning('assertNoOpenDocumentOnVariant skipped: '.$e->getMessage(), [
+                'variant_id' => $variantId,
+            ]);
         }
     }
 
