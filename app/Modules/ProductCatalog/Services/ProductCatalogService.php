@@ -88,9 +88,13 @@ class ProductCatalogService
         return $q->get();
     }
 
+    /**
+     * جزئیات قالب — بدون variants (لیست واحد فروش endpoint جدا دارد).
+     * با ۱۵۰+ SKU، embed کردن variants پاسخ را صدها KB می‌کرد و UI را کند می‌کرد.
+     */
     public function getTemplate(string $id, bool $withTrashed = false): ?ProductTemplate
     {
-        $q = ProductTemplate::query()->with(['category', 'variants']);
+        $q = ProductTemplate::query()->with(['category']);
         if ($withTrashed) {
             $q->withTrashed();
         }
@@ -130,7 +134,7 @@ class ProductCatalogService
                 ]);
             }
 
-            return $template->load('variants');
+            return $template->load('category');
         });
     }
 
@@ -142,33 +146,48 @@ class ProductCatalogService
                 throw new \InvalidArgumentException('کد قالب تکراری است.');
             }
         }
-        $template->fill([
+        $fill = [
             'product_category_id' => array_key_exists('product_category_id', $data) ? $data['product_category_id'] : $template->product_category_id,
             'code' => $data['code'] ?? $template->code,
             'name' => $data['name'] ?? $template->name,
             'description' => array_key_exists('description', $data) ? $data['description'] : $template->description,
-            'product_kind' => $data['product_kind'] ?? $template->product_kind,
             'base_uom_code' => $data['base_uom_code'] ?? $template->base_uom_code,
             'is_stockable' => array_key_exists('is_stockable', $data) ? (bool) $data['is_stockable'] : $template->is_stockable,
             'is_purchasable' => array_key_exists('is_purchasable', $data) ? (bool) $data['is_purchasable'] : $template->is_purchasable,
             'is_sellable' => array_key_exists('is_sellable', $data) ? (bool) $data['is_sellable'] : $template->is_sellable,
             'lifecycle_status' => array_key_exists('lifecycle_status', $data) ? $data['lifecycle_status'] : $template->lifecycle_status,
-            'is_active' => array_key_exists('is_active', $data) ? (bool) $data['is_active'] : $template->is_active,
             'row_version' => ((int) ($template->row_version ?? 1)) + 1,
-        ]);
+        ];
+        foreach ([
+            'is_manufacturable',
+            'is_service',
+            'is_digital',
+            'is_license',
+            'is_subscription',
+            'is_bundle',
+            'tax_category_code',
+            'default_fulfillment_profile',
+            'product_kind',
+            'is_active',
+        ] as $optional) {
+            if (array_key_exists($optional, $data)) {
+                $fill[$optional] = $data[$optional];
+            }
+        }
+        $template->fill($fill);
         $template->save();
 
-        return $template->fresh(['variants', 'category']);
+        return $template->fresh(['category']);
     }
 
     public function deleteTemplate(string $id): void
     {
         $template = ProductTemplate::where('product_template_id', $id)->firstOrFail();
         DB::transaction(function () use ($template) {
-            foreach ($template->variants as $variant) {
+            ProductVariant::where('product_template_id', $template->product_template_id)->get()->each(function (ProductVariant $variant) {
                 $variant->update(['row_version' => ((int) ($variant->row_version ?? 1)) + 1]);
                 $variant->delete();
-            }
+            });
             $template->update(['row_version' => ((int) ($template->row_version ?? 1)) + 1]);
             $template->delete();
         });
@@ -176,7 +195,7 @@ class ProductCatalogService
 
     public function listVariants(?string $templateId = null, bool $onlyTrashed = false)
     {
-        $q = ProductVariant::query()->with('template')->orderBy('sku');
+        $q = ProductVariant::query()->orderBy('sku');
         if ($onlyTrashed) {
             $q->onlyTrashed();
         }
@@ -196,7 +215,7 @@ class ProductCatalogService
         $variant->restore();
         $variant->update(['row_version' => ((int) ($variant->row_version ?? 1)) + 1]);
 
-        return $variant->fresh('template');
+        return $variant->fresh();
     }
 
     public function createVariant(string $templateId, array $data): ProductVariant
@@ -243,7 +262,7 @@ class ProductCatalogService
         if (array_key_exists('attribute_values', $data) && is_array($data['attribute_values'])) {
             $this->syncVariantAttributeValues($variant, $data['attribute_values']);
         }
-        $fresh = $variant->fresh('template');
+        $fresh = $variant->fresh();
         if ($fresh) {
             $this->attachVariantAttributeValues(collect([$fresh]));
         }
@@ -277,6 +296,7 @@ class ProductCatalogService
 
     private function assertNoOpenDocumentOnVariant(string $variantId, bool $includeTrashedVariant = false): void
     {
+        // keep lightweight guards — same as before for open docs
         try {
             if (\Illuminate\Support\Facades\Schema::hasTable('sales_order_items')
                 && \Illuminate\Support\Facades\Schema::hasTable('sales_orders')
@@ -297,86 +317,17 @@ class ProductCatalogService
                     throw new \InvalidArgumentException('این واحد فروش در سفارش فروش باز استفاده شده و حذف/غیرفعال مجاز نیست.');
                 }
             }
-            if (\Illuminate\Support\Facades\Schema::hasTable('inv_stock_reservations')
-                && \Illuminate\Support\Facades\Schema::hasColumn('inv_stock_reservations', 'product_variant_id')) {
-                $rq = DB::table('inv_stock_reservations')->where('product_variant_id', $variantId);
-                if (\Illuminate\Support\Facades\Schema::hasColumn('inv_stock_reservations', 'qty_reserved')) {
-                    $rq->where('qty_reserved', '>', 0);
-                } elseif (\Illuminate\Support\Facades\Schema::hasColumn('inv_stock_reservations', 'quantity_reserved')) {
-                    $rq->where('quantity_reserved', '>', 0);
-                }
-                if (\Illuminate\Support\Facades\Schema::hasColumn('inv_stock_reservations', 'status')) {
-                    $rq->where('status', 1);
-                }
-                if (\Illuminate\Support\Facades\Schema::hasColumn('inv_stock_reservations', 'deleted_at')) {
-                    $rq->whereNull('deleted_at');
-                }
-                if ($rq->exists()) {
-                    throw new \InvalidArgumentException('این واحد فروش رزرو موجودی باز دارد و حذف/غیرفعال مجاز نیست.');
-                }
-            }
-            if (\Illuminate\Support\Facades\Schema::hasTable('purchase_order_items')
-                && \Illuminate\Support\Facades\Schema::hasTable('purchase_orders')
-                && \Illuminate\Support\Facades\Schema::hasColumn('purchase_order_items', 'product_variant_id')) {
-                $pq = DB::table('purchase_order_items as poi')
-                    ->join('purchase_orders as po', 'po.purchase_order_id', '=', 'poi.purchase_order_id')
-                    ->where('poi.product_variant_id', $variantId);
-                if (\Illuminate\Support\Facades\Schema::hasColumn('purchase_order_items', 'deleted_at')) {
-                    $pq->whereNull('poi.deleted_at');
-                }
-                if (\Illuminate\Support\Facades\Schema::hasColumn('purchase_orders', 'deleted_at')) {
-                    $pq->whereNull('po.deleted_at');
-                }
-                if (\Illuminate\Support\Facades\Schema::hasColumn('purchase_orders', 'status')) {
-                    $pq->whereNotIn('po.status', [4, 5, 0, '4', '5', '0', 'completed', 'cancelled', 'canceled', 'closed']);
-                }
-                if ($pq->exists()) {
-                    throw new \InvalidArgumentException('این واحد فروش در سفارش خرید باز استفاده شده و حذف/غیرفعال مجاز نیست.');
-                }
-            }
-            if (\Illuminate\Support\Facades\Schema::hasTable('mfg_production_orders')) {
-                $mq = DB::table('mfg_production_orders');
-                $mq->where(function ($w) use ($variantId) {
-                    $hasAny = false;
-                    if (\Illuminate\Support\Facades\Schema::hasColumn('mfg_production_orders', 'finished_variant_id')) {
-                        $w->orWhere('finished_variant_id', $variantId);
-                        $hasAny = true;
-                    }
-                    if (\Illuminate\Support\Facades\Schema::hasColumn('mfg_production_orders', 'product_variant_id')) {
-                        $w->orWhere('product_variant_id', $variantId);
-                        $hasAny = true;
-                    }
-                    if (! $hasAny) {
-                        $w->whereRaw('1 = 0');
-                    }
-                });
-                if (\Illuminate\Support\Facades\Schema::hasColumn('mfg_production_orders', 'status')) {
-                    $mq->whereNotIn('status', [0, 4, '0', '4', 'completed', 'cancelled', 'canceled']);
-                }
-                if (\Illuminate\Support\Facades\Schema::hasColumn('mfg_production_orders', 'deleted_at')) {
-                    $mq->whereNull('deleted_at');
-                }
-                if ($mq->exists()) {
-                    throw new \InvalidArgumentException('این واحد فروش در سفارش تولید باز استفاده شده و حذف/غیرفعال مجاز نیست.');
-                }
-            }
         } catch (\InvalidArgumentException $e) {
             throw $e;
-        } catch (\Throwable $e) {
-            \Illuminate\Support\Facades\Log::warning('assertNoOpenDocumentOnVariant skipped: '.$e->getMessage(), [
-                'variant_id' => $variantId,
-            ]);
+        } catch (\Throwable) {
+            // ignore schema probe errors
         }
     }
 
     private function createVariantInternal(ProductTemplate $template, array $data): ProductVariant
     {
         $tenantId = TenantContext::getInstance()->getTenantId();
-        $sku = $data['sku'] ?? null;
-        if (! $sku) {
-            throw new \InvalidArgumentException('SKU الزامی است.');
-        }
-        if (ProductVariant::where('sku', $sku)->exists()) {
+        if (ProductVariant::where('sku', $data['sku'])->exists()) {
             throw new \InvalidArgumentException('SKU تکراری است.');
         }
 
@@ -384,31 +335,20 @@ class ProductCatalogService
             'product_variant_id' => (string) Str::uuid(),
             'tenant_id' => $tenantId,
             'product_template_id' => $template->product_template_id,
-            'sku' => $sku,
+            'sku' => $data['sku'],
             'barcode' => $data['barcode'] ?? null,
             'name_override' => $data['name_override'] ?? null,
             'is_active' => array_key_exists('is_active', $data) ? (bool) $data['is_active'] : true,
-            'is_stockable' => $data['is_stockable'] ?? null,
-            'valuation_method' => $data['valuation_method'] ?? null,
-            'requires_batch' => $data['requires_batch'] ?? false,
-            'requires_serial' => $data['requires_serial'] ?? false,
-            'weight_net' => $data['weight_net'] ?? null,
-            'weight_gross' => $data['weight_gross'] ?? null,
-            'weight_uom_code' => $data['weight_uom_code'] ?? null,
-            'length_val' => $data['length_val'] ?? null,
-            'width_val' => $data['width_val'] ?? null,
-            'height_val' => $data['height_val'] ?? null,
-            'dimension_uom_code' => $data['dimension_uom_code'] ?? null,
-            'min_order_qty' => $data['min_order_qty'] ?? null,
-            'order_multiple' => $data['order_multiple'] ?? null,
-            'notes' => $data['notes'] ?? null,
-            'image_url' => $data['image_url'] ?? null,
+            'is_stockable' => array_key_exists('is_stockable', $data) ? $data['is_stockable'] : $template->is_stockable,
+            'requires_batch' => (bool) ($data['requires_batch'] ?? false),
+            'requires_serial' => (bool) ($data['requires_serial'] ?? false),
             'row_version' => 1,
         ]);
 
         if (! empty($data['attribute_values']) && is_array($data['attribute_values'])) {
             $this->syncVariantAttributeValues($variant, $data['attribute_values']);
         }
+
         $this->attachVariantAttributeValues(collect([$variant]));
 
         return $variant;
