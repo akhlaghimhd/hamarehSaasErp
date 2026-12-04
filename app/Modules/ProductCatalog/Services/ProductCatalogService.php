@@ -9,16 +9,11 @@ use App\Modules\ProductCatalog\Models\ProductVariant;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
-/**
- * ProductCatalog W0 — categories, templates, variants.
- * Does not own stock or prices.
- */
 class ProductCatalogService
 {
     public function listCategories(bool $onlyTrashed = false)
     {
         $q = ProductCategory::query()->orderBy('sort_order')->orderBy('code');
-
         if ($onlyTrashed) {
             $q->onlyTrashed();
         }
@@ -29,11 +24,9 @@ class ProductCatalogService
     public function createCategory(array $data): ProductCategory
     {
         $tenantId = TenantContext::getInstance()->getTenantId();
-
         if (ProductCategory::where('code', $data['code'])->exists()) {
             throw new \InvalidArgumentException('کد دسته‌بندی تکراری است.');
         }
-
         if (! empty($data['parent_category_id'])) {
             ProductCategory::where('product_category_id', $data['parent_category_id'])->firstOrFail();
         }
@@ -54,13 +47,11 @@ class ProductCatalogService
     public function updateCategory(string $id, array $data): ProductCategory
     {
         $category = ProductCategory::where('product_category_id', $id)->firstOrFail();
-
         if (isset($data['code']) && $data['code'] !== $category->code) {
             if (ProductCategory::where('code', $data['code'])->where('product_category_id', '!=', $id)->exists()) {
                 throw new \InvalidArgumentException('کد دسته‌بندی تکراری است.');
             }
         }
-
         $category->fill([
             'parent_category_id' => array_key_exists('parent_category_id', $data) ? $data['parent_category_id'] : $category->parent_category_id,
             'code' => $data['code'] ?? $category->code,
@@ -88,7 +79,6 @@ class ProductCatalogService
     public function listTemplates(bool $onlyTrashed = false)
     {
         $q = ProductTemplate::query()->with('category')->orderByDesc('created_at');
-
         if ($onlyTrashed) {
             $q->onlyTrashed();
         }
@@ -114,7 +104,6 @@ class ProductCatalogService
             if (ProductTemplate::where('code', $data['code'])->exists()) {
                 throw new \InvalidArgumentException('کد قالب تکراری است.');
             }
-
             $template = ProductTemplate::create([
                 'product_template_id' => (string) Str::uuid(),
                 'tenant_id' => $tenantId,
@@ -131,9 +120,7 @@ class ProductCatalogService
                 'is_active' => array_key_exists('is_active', $data) ? (bool) $data['is_active'] : true,
                 'row_version' => 1,
             ]);
-
-            $createDefaultVariant = $data['create_default_variant'] ?? true;
-            if ($createDefaultVariant) {
+            if ($data['create_default_variant'] ?? true) {
                 $this->createVariantInternal($template, [
                     'sku' => $data['default_sku'] ?? $data['code'],
                     'name_override' => $data['name'],
@@ -148,13 +135,11 @@ class ProductCatalogService
     public function updateTemplate(string $id, array $data): ProductTemplate
     {
         $template = ProductTemplate::where('product_template_id', $id)->firstOrFail();
-
         if (isset($data['code']) && $data['code'] !== $template->code) {
             if (ProductTemplate::where('code', $data['code'])->where('product_template_id', '!=', $id)->exists()) {
                 throw new \InvalidArgumentException('کد قالب تکراری است.');
             }
         }
-
         $template->fill([
             'product_category_id' => array_key_exists('product_category_id', $data) ? $data['product_category_id'] : $template->product_category_id,
             'code' => $data['code'] ?? $template->code,
@@ -202,9 +187,7 @@ class ProductCatalogService
 
     public function restoreVariant(string $variantId): ProductVariant
     {
-        $variant = ProductVariant::onlyTrashed()
-            ->where('product_variant_id', $variantId)
-            ->firstOrFail();
+        $variant = ProductVariant::onlyTrashed()->where('product_variant_id', $variantId)->firstOrFail();
         $variant->restore();
         $variant->update(['row_version' => ((int) ($variant->row_version ?? 1)) + 1]);
 
@@ -221,17 +204,14 @@ class ProductCatalogService
     public function updateVariant(string $variantId, array $data): ProductVariant
     {
         $variant = ProductVariant::where('product_variant_id', $variantId)->firstOrFail();
-
         if (isset($data['sku']) && $data['sku'] !== $variant->sku) {
             if (ProductVariant::where('sku', $data['sku'])->where('product_variant_id', '!=', $variantId)->exists()) {
                 throw new \InvalidArgumentException('SKU تکراری است.');
             }
         }
-
         if (array_key_exists('is_active', $data) && ! (bool) $data['is_active'] && $variant->is_active) {
             $this->assertNoOpenDocumentOnVariant($variantId);
         }
-
         $variant->update([
             'sku' => $data['sku'] ?? $variant->sku,
             'barcode' => array_key_exists('barcode', $data) ? $data['barcode'] : $variant->barcode,
@@ -244,6 +224,14 @@ class ProductCatalogService
             'weight_net' => array_key_exists('weight_net', $data) ? $data['weight_net'] : $variant->weight_net,
             'weight_gross' => array_key_exists('weight_gross', $data) ? $data['weight_gross'] : $variant->weight_gross,
             'weight_uom_code' => array_key_exists('weight_uom_code', $data) ? $data['weight_uom_code'] : $variant->weight_uom_code,
+            'length_val' => array_key_exists('length_val', $data) ? $data['length_val'] : $variant->length_val,
+            'width_val' => array_key_exists('width_val', $data) ? $data['width_val'] : $variant->width_val,
+            'height_val' => array_key_exists('height_val', $data) ? $data['height_val'] : $variant->height_val,
+            'dimension_uom_code' => array_key_exists('dimension_uom_code', $data) ? $data['dimension_uom_code'] : $variant->dimension_uom_code,
+            'min_order_qty' => array_key_exists('min_order_qty', $data) ? $data['min_order_qty'] : $variant->min_order_qty,
+            'order_multiple' => array_key_exists('order_multiple', $data) ? $data['order_multiple'] : $variant->order_multiple,
+            'notes' => array_key_exists('notes', $data) ? $data['notes'] : $variant->notes,
+            'image_url' => array_key_exists('image_url', $data) ? $data['image_url'] : $variant->image_url,
             'row_version' => ((int) ($variant->row_version ?? 1)) + 1,
         ]);
 
@@ -257,26 +245,18 @@ class ProductCatalogService
         if ($activeCount <= 1) {
             throw new \InvalidArgumentException('حداقل یک واحد فروش فعال برای هر محصول الزامی است.');
         }
-
         $this->assertNoOpenDocumentOnVariant($variantId);
-
         $variant->update(['row_version' => ((int) ($variant->row_version ?? 1)) + 1]);
         $variant->delete();
     }
 
     public function forceDeleteVariant(string $variantId): void
     {
-        $variant = ProductVariant::onlyTrashed()
-            ->where('product_variant_id', $variantId)
-            ->firstOrFail();
-
+        $variant = ProductVariant::onlyTrashed()->where('product_variant_id', $variantId)->firstOrFail();
         $this->assertNoOpenDocumentOnVariant($variantId, true);
-
         DB::transaction(function () use ($variant, $variantId) {
             if (\Illuminate\Support\Facades\Schema::hasTable('product_variant_attribute_values')) {
-                DB::table('product_variant_attribute_values')
-                    ->where('product_variant_id', $variantId)
-                    ->delete();
+                DB::table('product_variant_attribute_values')->where('product_variant_id', $variantId)->delete();
             }
             $variant->forceDelete();
         });
@@ -285,7 +265,6 @@ class ProductCatalogService
     private function assertNoOpenDocumentOnVariant(string $variantId, bool $includeTrashedVariant = false): void
     {
         try {
-            // سفارش فروش
             if (\Illuminate\Support\Facades\Schema::hasTable('sales_order_items')
                 && \Illuminate\Support\Facades\Schema::hasTable('sales_orders')
                 && \Illuminate\Support\Facades\Schema::hasColumn('sales_order_items', 'product_variant_id')) {
@@ -305,12 +284,9 @@ class ProductCatalogService
                     throw new \InvalidArgumentException('این واحد فروش در سفارش فروش باز استفاده شده و حذف/غیرفعال مجاز نیست.');
                 }
             }
-
-            // رزرو موجودی — ستون واقعی qty_reserved
             if (\Illuminate\Support\Facades\Schema::hasTable('inv_stock_reservations')
                 && \Illuminate\Support\Facades\Schema::hasColumn('inv_stock_reservations', 'product_variant_id')) {
-                $rq = DB::table('inv_stock_reservations')
-                    ->where('product_variant_id', $variantId);
+                $rq = DB::table('inv_stock_reservations')->where('product_variant_id', $variantId);
                 if (\Illuminate\Support\Facades\Schema::hasColumn('inv_stock_reservations', 'qty_reserved')) {
                     $rq->where('qty_reserved', '>', 0);
                 } elseif (\Illuminate\Support\Facades\Schema::hasColumn('inv_stock_reservations', 'quantity_reserved')) {
@@ -326,8 +302,6 @@ class ProductCatalogService
                     throw new \InvalidArgumentException('این واحد فروش رزرو موجودی باز دارد و حذف/غیرفعال مجاز نیست.');
                 }
             }
-
-            // سفارش خرید
             if (\Illuminate\Support\Facades\Schema::hasTable('purchase_order_items')
                 && \Illuminate\Support\Facades\Schema::hasTable('purchase_orders')
                 && \Illuminate\Support\Facades\Schema::hasColumn('purchase_order_items', 'product_variant_id')) {
@@ -347,8 +321,6 @@ class ProductCatalogService
                     throw new \InvalidArgumentException('این واحد فروش در سفارش خرید باز استفاده شده و حذف/غیرفعال مجاز نیست.');
                 }
             }
-
-            // سفارش تولید
             if (\Illuminate\Support\Facades\Schema::hasTable('mfg_production_orders')) {
                 $mq = DB::table('mfg_production_orders');
                 $mq->where(function ($w) use ($variantId) {
@@ -391,7 +363,6 @@ class ProductCatalogService
         if (! $sku) {
             throw new \InvalidArgumentException('SKU الزامی است.');
         }
-
         if (ProductVariant::where('sku', $sku)->exists()) {
             throw new \InvalidArgumentException('SKU تکراری است.');
         }
@@ -411,6 +382,14 @@ class ProductCatalogService
             'weight_net' => $data['weight_net'] ?? null,
             'weight_gross' => $data['weight_gross'] ?? null,
             'weight_uom_code' => $data['weight_uom_code'] ?? null,
+            'length_val' => $data['length_val'] ?? null,
+            'width_val' => $data['width_val'] ?? null,
+            'height_val' => $data['height_val'] ?? null,
+            'dimension_uom_code' => $data['dimension_uom_code'] ?? null,
+            'min_order_qty' => $data['min_order_qty'] ?? null,
+            'order_multiple' => $data['order_multiple'] ?? null,
+            'notes' => $data['notes'] ?? null,
+            'image_url' => $data['image_url'] ?? null,
             'row_version' => 1,
         ]);
     }
