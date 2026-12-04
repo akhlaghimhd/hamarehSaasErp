@@ -34,7 +34,7 @@ class ProductCatalogService
             throw new \InvalidArgumentException('کد دسته‌بندی تکراری است.');
         }
 
-        if (!empty($data['parent_category_id'])) {
+        if (! empty($data['parent_category_id'])) {
             ProductCategory::where('product_category_id', $data['parent_category_id'])->firstOrFail();
         }
 
@@ -78,15 +78,9 @@ class ProductCatalogService
     public function deleteCategory(string $id): void
     {
         $category = ProductCategory::where('product_category_id', $id)->firstOrFail();
-
-        if ($category->children()->exists()) {
-            throw new \InvalidArgumentException('دسته‌بندی دارای زیرمجموعه است و قابل حذف نیست.');
+        if (ProductTemplate::where('product_category_id', $id)->exists()) {
+            throw new \InvalidArgumentException('دسته دارای محصول است و قابل حذف نیست.');
         }
-
-        if ($category->templates()->exists()) {
-            throw new \InvalidArgumentException('دسته‌بندی به قالب محصول متصل است و قابل حذف نیست.');
-        }
-
         $category->update(['row_version' => ((int) ($category->row_version ?? 1)) + 1]);
         $category->delete();
     }
@@ -112,22 +106,15 @@ class ProductCatalogService
         return $q->where('product_template_id', $id)->first();
     }
 
-    /**
-     * Create template and optionally one default variant (simple product path).
-     */
     public function createTemplate(array $data): ProductTemplate
     {
         $tenantId = TenantContext::getInstance()->getTenantId();
 
-        if (ProductTemplate::where('code', $data['code'])->exists()) {
-            throw new \InvalidArgumentException('کد قالب محصول تکراری است.');
-        }
-
-        if (!empty($data['product_category_id'])) {
-            ProductCategory::where('product_category_id', $data['product_category_id'])->firstOrFail();
-        }
-
         return DB::transaction(function () use ($tenantId, $data) {
+            if (ProductTemplate::where('code', $data['code'])->exists()) {
+                throw new \InvalidArgumentException('کد قالب تکراری است.');
+            }
+
             $template = ProductTemplate::create([
                 'product_template_id' => (string) Str::uuid(),
                 'tenant_id' => $tenantId,
@@ -135,28 +122,21 @@ class ProductCatalogService
                 'code' => $data['code'],
                 'name' => $data['name'],
                 'description' => $data['description'] ?? null,
-                'is_stockable' => $data['is_stockable'] ?? true,
-                'is_sellable' => $data['is_sellable'] ?? true,
-                'is_purchasable' => $data['is_purchasable'] ?? true,
-                'is_manufacturable' => $data['is_manufacturable'] ?? false,
-                'is_service' => $data['is_service'] ?? false,
-                'is_digital' => $data['is_digital'] ?? false,
-                'is_license' => $data['is_license'] ?? false,
-                'is_subscription' => $data['is_subscription'] ?? false,
-                'is_bundle' => $data['is_bundle'] ?? false,
-                'lifecycle_status' => (int) ($data['lifecycle_status'] ?? ProductTemplate::LIFECYCLE_DRAFT),
-                'base_uom_code' => $data['base_uom_code'] ?? null,
-                'tax_category_code' => $data['tax_category_code'] ?? null,
-                'default_fulfillment_profile' => (int) ($data['default_fulfillment_profile'] ?? 1),
+                'product_kind' => $data['product_kind'] ?? 'physical',
+                'base_uom_code' => $data['base_uom_code'] ?? 'EA',
+                'is_stockable' => array_key_exists('is_stockable', $data) ? (bool) $data['is_stockable'] : true,
+                'is_purchasable' => array_key_exists('is_purchasable', $data) ? (bool) $data['is_purchasable'] : true,
+                'is_sellable' => array_key_exists('is_sellable', $data) ? (bool) $data['is_sellable'] : true,
+                'lifecycle_status' => $data['lifecycle_status'] ?? 1,
+                'is_active' => array_key_exists('is_active', $data) ? (bool) $data['is_active'] : true,
                 'row_version' => 1,
             ]);
 
             $createDefaultVariant = $data['create_default_variant'] ?? true;
             if ($createDefaultVariant) {
-                $sku = $data['default_sku'] ?? $data['code'];
                 $this->createVariantInternal($template, [
-                    'sku' => $sku,
-                    'name_override' => null,
+                    'sku' => $data['default_sku'] ?? $data['code'],
+                    'name_override' => $data['name'],
                     'is_active' => true,
                 ]);
             }
@@ -171,36 +151,25 @@ class ProductCatalogService
 
         if (isset($data['code']) && $data['code'] !== $template->code) {
             if (ProductTemplate::where('code', $data['code'])->where('product_template_id', '!=', $id)->exists()) {
-                throw new \InvalidArgumentException('کد قالب محصول تکراری است.');
+                throw new \InvalidArgumentException('کد قالب تکراری است.');
             }
         }
 
-        $flags = [
-            'is_stockable', 'is_sellable', 'is_purchasable', 'is_manufacturable',
-            'is_service', 'is_digital', 'is_license', 'is_subscription', 'is_bundle',
-        ];
-
-        $payload = [
+        $template->fill([
+            'product_category_id' => array_key_exists('product_category_id', $data) ? $data['product_category_id'] : $template->product_category_id,
             'code' => $data['code'] ?? $template->code,
             'name' => $data['name'] ?? $template->name,
             'description' => array_key_exists('description', $data) ? $data['description'] : $template->description,
-            'product_category_id' => array_key_exists('product_category_id', $data) ? $data['product_category_id'] : $template->product_category_id,
-            'lifecycle_status' => array_key_exists('lifecycle_status', $data) ? (int) $data['lifecycle_status'] : $template->lifecycle_status,
-            'base_uom_code' => array_key_exists('base_uom_code', $data) ? $data['base_uom_code'] : $template->base_uom_code,
-            'tax_category_code' => array_key_exists('tax_category_code', $data) ? $data['tax_category_code'] : $template->tax_category_code,
-            'default_fulfillment_profile' => array_key_exists('default_fulfillment_profile', $data)
-                ? (int) $data['default_fulfillment_profile']
-                : $template->default_fulfillment_profile,
+            'product_kind' => $data['product_kind'] ?? $template->product_kind,
+            'base_uom_code' => $data['base_uom_code'] ?? $template->base_uom_code,
+            'is_stockable' => array_key_exists('is_stockable', $data) ? (bool) $data['is_stockable'] : $template->is_stockable,
+            'is_purchasable' => array_key_exists('is_purchasable', $data) ? (bool) $data['is_purchasable'] : $template->is_purchasable,
+            'is_sellable' => array_key_exists('is_sellable', $data) ? (bool) $data['is_sellable'] : $template->is_sellable,
+            'lifecycle_status' => array_key_exists('lifecycle_status', $data) ? $data['lifecycle_status'] : $template->lifecycle_status,
+            'is_active' => array_key_exists('is_active', $data) ? (bool) $data['is_active'] : $template->is_active,
             'row_version' => ((int) ($template->row_version ?? 1)) + 1,
-        ];
-
-        foreach ($flags as $flag) {
-            if (array_key_exists($flag, $data)) {
-                $payload[$flag] = (bool) $data[$flag];
-            }
-        }
-
-        $template->update($payload);
+        ]);
+        $template->save();
 
         return $template->fresh(['variants', 'category']);
     }
@@ -208,7 +177,6 @@ class ProductCatalogService
     public function deleteTemplate(string $id): void
     {
         $template = ProductTemplate::where('product_template_id', $id)->firstOrFail();
-
         DB::transaction(function () use ($template) {
             foreach ($template->variants as $variant) {
                 $variant->update(['row_version' => ((int) ($variant->row_version ?? 1)) + 1]);
@@ -271,15 +239,23 @@ class ProductCatalogService
         if ($count <= 1) {
             throw new \InvalidArgumentException('حداقل یک Variant برای هر قالب الزامی است.');
         }
-        $variant->update(['row_version' => ((int) ($variant->row_version ?? 1)) + 1]);
-        $variant->delete();
+
+        DB::transaction(function () use ($variant, $variantId) {
+            if (\Illuminate\Support\Facades\Schema::hasTable('product_variant_attribute_values')) {
+                DB::table('product_variant_attribute_values')
+                    ->where('product_variant_id', $variantId)
+                    ->delete();
+            }
+            $variant->update(['row_version' => ((int) ($variant->row_version ?? 1)) + 1]);
+            $variant->delete();
+        });
     }
 
     private function createVariantInternal(ProductTemplate $template, array $data): ProductVariant
     {
         $tenantId = TenantContext::getInstance()->getTenantId();
         $sku = $data['sku'] ?? null;
-        if (!$sku) {
+        if (! $sku) {
             throw new \InvalidArgumentException('SKU الزامی است.');
         }
 
