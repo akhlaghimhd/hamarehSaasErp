@@ -33,6 +33,9 @@ class StoreProductVariantRequest extends FormRequest
             'order_multiple' => ['nullable', 'numeric', 'min:0'],
             'notes' => ['nullable', 'string', 'max:2000'],
             'image_url' => ['nullable', 'string', 'max:500'],
+            'attribute_values' => ['nullable', 'array'],
+            'attribute_values.*.product_attribute_id' => ['required_with:attribute_values', 'uuid'],
+            'attribute_values.*.product_attribute_value_id' => ['required_with:attribute_values', 'uuid'],
         ];
     }
 }
