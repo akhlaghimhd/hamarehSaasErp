@@ -2,11 +2,11 @@
 
 namespace App\Modules\Organization\Controllers;
 
-use App\Base\Controller;
-use App\Modules\Organization\Requests\CreateCompanyRequest;
-use App\Modules\Organization\Requests\UpdateCompanyRequest;
+use App\Http\Controllers\Controller;
 use App\Modules\Organization\DTOs\CreateCompanyDTO;
 use App\Modules\Organization\DTOs\UpdateCompanyDTO;
+use App\Modules\Organization\Requests\CreateCompanyRequest;
+use App\Modules\Organization\Requests\UpdateCompanyRequest;
 use App\Modules\Organization\Services\CompanyService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -22,8 +22,11 @@ class CompanyController extends Controller
     {
         $membership = strtolower((string) $request->query('membership', 'active'));
         $onlyTrashed = in_array($membership, ['deleted', 'trashed'], true);
+        // light=1 | mode=lookup → skip branch/department counts (commercial dropdowns / pricing)
+        $light = filter_var($request->query('light', false), FILTER_VALIDATE_BOOLEAN)
+            || strtolower((string) $request->query('mode', '')) === 'lookup';
 
-        $companies = $this->companyService->getAllCompanies($onlyTrashed);
+        $companies = $this->companyService->getAllCompanies($onlyTrashed, $light);
 
         return response()->json([
             'status' => 'success',
