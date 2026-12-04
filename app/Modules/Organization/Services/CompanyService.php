@@ -179,14 +179,32 @@ class CompanyService
                 : $company->default_consol_rate_type
         );
 
-        // Re-validate hierarchy when parent/primary/kind/currency change
         $this->assertParentValid($tenantId, $parentId, $companyId);
         $this->assertEntityKindRules($entityKind, $parentId);
         $this->assertEliminationCurrency($tenantId, $entityKind, $parentId, $baseCurrencyId);
-        $this->assertPrimaryTransition($tenantId, $company, $isPrimary, $parentId);
+
+        if ($company->is_primary && !$isPrimary) {
+            throw new \Exception(
+                'شرکت اصلی (ریشه) نمی‌تواند زیرمجموعهٔ شرکت دیگری شود. جابه‌جایی ریشه فقط توسط مالک پلتفرم مجاز است.'
+            );
+        }
+        if (!$company->is_primary && $isPrimary) {
+            throw new \Exception(
+                'انتقال پرچم شرکت اصلی فقط توسط مالک پلتفرم مجاز است.'
+            );
+        }
+        if ($isPrimary) {
+            $parentId = null;
+        } else {
+            if ($parentId === null || $parentId === '') {
+                throw new \Exception(
+                    'شرکت غیر اصلی باید شرکت والد داشته باشد. ایجاد ریشهٔ دوم مجاز نیست.'
+                );
+            }
+        }
 
         $company = DB::transaction(function () use ($company, $dto, $entityKind, $parentId, $isPrimary, $baseCurrencyId, $rateType, $tenantId) {
-            if ($isPrimary && ! $company->is_primary) {
+            if ($isPrimary && !$company->is_primary) {
                 $this->clearPrimaryFlags($tenantId);
             }
 
@@ -312,12 +330,7 @@ class CompanyService
         });
     }
 
-    protected function clearPrimaryFlags(string $tenantId): void
-    {
-        Company::where('tenant_id', $tenantId)->where('is_primary', true)->update(['is_primary' => false]);
-    }
-
-    protected function ensureDefaultBranchQuietly(string $companyId, string $tenantId): void
+    private function ensureDefaultBranchQuietly(string $companyId, string $tenantId): void
     {
         $exists = Branch::where('company_id', $companyId)->where('is_head_office', true)->exists();
         if ($exists) {
@@ -335,7 +348,16 @@ class CompanyService
         ]);
     }
 
-    protected function assertParentValid(string $tenantId, ?string $parentId, ?string $selfId): void
+    private function clearPrimaryFlags(string $tenantId, ?string $exceptCompanyId = null): void
+    {
+        $q = Company::where('tenant_id', $tenantId)->where('is_primary', true);
+        if ($exceptCompanyId) {
+            $q->where('company_id', '!=', $exceptCompanyId);
+        }
+        $q->update(['is_primary' => false]);
+    }
+
+    private function assertParentValid(string $tenantId, ?string $parentId, ?string $selfId): void
     {
         if ($parentId === null || $parentId === '') {
             return;
@@ -344,56 +366,34 @@ class CompanyService
             throw new \Exception('شرکت نمی‌تواند والد خودش باشد.');
         }
         $parent = Company::where('tenant_id', $tenantId)->where('company_id', $parentId)->first();
-        if (! $parent) {
+        if (!$parent) {
             throw new \Exception('شرکت والد یافت نشد.');
         }
     }
 
-    protected function assertEntityKindRules(string $entityKind, ?string $parentId): void
+    private function assertEntityKindRules(string $entityKind, ?string $parentId): void
     {
-        // reserved for future rules
+        // reserved
     }
 
-    protected function assertEliminationCurrency(string $tenantId, string $entityKind, ?string $parentId, ?string $baseCurrencyId): void
+    private function assertEliminationCurrency(string $tenantId, string $entityKind, ?string $parentId, ?string $baseCurrencyId): void
     {
-        // reserved for future rules
+        // reserved
     }
 
-    protected function assertPrimaryTransition(string $tenantId, Company $company, bool $isPrimary, ?string $parentId): void
-    {
-        if ($company->is_primary && ! $isPrimary) {
-            throw new \Exception(
-                'شرکت اصلی (ریشه) نمی‌تواند زیرمجموعهٔ شرکت دیگری شود. جابه‌جایی ریشه فقط توسط مالک پلتفرم مجاز است.'
-            );
-        }
-        if ($isPrimary) {
-            if ($parentId === null || $parentId === '') {
-                // ok root
-            } else {
-                // primary must not have parent
-            }
-        } else {
-            if ($parentId === null || $parentId === '') {
-                throw new \Exception(
-                    'شرکت غیر اصلی باید شرکت والد داشته باشد. ایجاد ریشهٔ دوم مجاز نیست.'
-                );
-            }
-        }
-    }
-
-    protected function normalizeEntityKind(?string $kind): string
+    private function normalizeEntityKind(?string $kind): string
     {
         $k = strtolower(trim((string) $kind));
         $allowed = ['operating', 'holding', 'elimination', 'consolidation'];
         return in_array($k, $allowed, true) ? $k : 'operating';
     }
 
-    protected function normalizeRateType(?string $t): ?string
+    private function normalizeRateType(?string $type): ?string
     {
-        if ($t === null || $t === '') {
+        if ($type === null || $type === '') {
             return null;
         }
-        $t = strtolower(trim($t));
-        return in_array($t, ['closing', 'average', 'historical'], true) ? $t : null;
+        $t = strtoupper(trim($type));
+        return in_array($t, ['CURRENT', 'AVERAGE', 'HISTORICAL'], true) ? $t : null;
     }
 }
