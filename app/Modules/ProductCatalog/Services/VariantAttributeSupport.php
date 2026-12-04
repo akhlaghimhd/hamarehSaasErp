@@ -10,9 +10,20 @@ use Illuminate\Support\Str;
 
 trait VariantAttributeSupport
 {
+    private static ?bool $hasVariantAttrTable = null;
+
+    private function hasVariantAttributeValuesTable(): bool
+    {
+        if (self::$hasVariantAttrTable === null) {
+            self::$hasVariantAttrTable = Schema::hasTable('product_variant_attribute_values');
+        }
+
+        return self::$hasVariantAttrTable;
+    }
+
     private function syncVariantAttributeValues(ProductVariant $variant, array $lines): void
     {
-        if (! Schema::hasTable('product_variant_attribute_values')) {
+        if (! $this->hasVariantAttributeValuesTable()) {
             return;
         }
 
@@ -48,7 +59,7 @@ trait VariantAttributeSupport
         if ($items->isEmpty()) {
             return;
         }
-        if (! Schema::hasTable('product_variant_attribute_values')) {
+        if (! $this->hasVariantAttributeValuesTable()) {
             foreach ($items as $item) {
                 $item->setAttribute('attribute_values', []);
             }
