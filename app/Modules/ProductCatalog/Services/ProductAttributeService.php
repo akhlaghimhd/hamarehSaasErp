@@ -262,12 +262,22 @@ class ProductAttributeService
     public function deleteAttribute(string $attributeId): void
     {
         $attr = ProductAttribute::where('product_attribute_id', $attributeId)->firstOrFail();
-        $this->assertAttributeNotInOpenUse($attributeId);
+
+        // فقط استفاده روی SKU / سند باز مانع است؛ لینک ماتریس قالب را خودمان پاک می‌کنیم.
+        if (ProductVariantAttributeValue::where('product_attribute_id', $attributeId)->exists()) {
+            throw new \InvalidArgumentException('این ویژگی روی واحد فروش (SKU) استفاده شده و قابل حذف نیست.');
+        }
+        $this->assertNoOpenDocumentOnAttribute($attributeId, null);
 
         DB::transaction(function () use ($attr, $attributeId) {
-            ProductAttributeValue::where('product_attribute_id', $attributeId)->get()->each(function (ProductAttributeValue $v) {
-                $v->delete();
-            });
+            ProductTemplateAttributeValue::where('product_attribute_id', $attributeId)->delete();
+            ProductTemplateAttribute::where('product_attribute_id', $attributeId)->delete();
+
+            ProductAttributeValue::where('product_attribute_id', $attributeId)->get()->each(
+                function (ProductAttributeValue $v) {
+                    $v->delete();
+                }
+            );
             $attr->delete();
         });
     }
@@ -277,8 +287,16 @@ class ProductAttributeService
         $val = ProductAttributeValue::where('product_attribute_id', $attributeId)
             ->where('product_attribute_value_id', $valueId)
             ->firstOrFail();
-        $this->assertValueNotInOpenUse($valueId);
-        $val->delete();
+
+        if (ProductVariantAttributeValue::where('product_attribute_value_id', $valueId)->exists()) {
+            throw new \InvalidArgumentException('این مقدار روی واحد فروش (SKU) استفاده شده و قابل حذف نیست.');
+        }
+        $this->assertNoOpenDocumentOnAttribute(null, $valueId);
+
+        DB::transaction(function () use ($val, $valueId) {
+            ProductTemplateAttributeValue::where('product_attribute_value_id', $valueId)->delete();
+            $val->delete();
+        });
     }
 
     public function updateAttribute(string $attributeId, array $data): ProductAttribute
@@ -304,11 +322,9 @@ class ProductAttributeService
 
     private function assertAttributeNotInOpenUse(string $attributeId): void
     {
+        // برای تغییر نام: فقط SKU و سند باز مانع است (ماتریس مانع نیست).
         if (ProductVariantAttributeValue::where('product_attribute_id', $attributeId)->exists()) {
-            throw new \InvalidArgumentException('این ویژگی روی واحد فروش (SKU) استفاده شده و قابل حذف/تغییر نام نیست.');
-        }
-        if (ProductTemplateAttribute::where('product_attribute_id', $attributeId)->exists()) {
-            throw new \InvalidArgumentException('این ویژگی روی ماتریس قالب محصول است؛ ابتدا از ماتریس بردارید.');
+            throw new \InvalidArgumentException('این ویژگی روی واحد فروش (SKU) استفاده شده و قابل تغییر نام نیست.');
         }
         $this->assertNoOpenDocumentOnAttribute($attributeId, null);
     }
@@ -317,9 +333,6 @@ class ProductAttributeService
     {
         if (ProductVariantAttributeValue::where('product_attribute_value_id', $valueId)->exists()) {
             throw new \InvalidArgumentException('این مقدار روی واحد فروش استفاده شده و قابل حذف نیست.');
-        }
-        if (ProductTemplateAttributeValue::where('product_attribute_value_id', $valueId)->exists()) {
-            throw new \InvalidArgumentException('این مقدار در ماتریس قالب است؛ ابتدا از ماتریس بردارید.');
         }
         $this->assertNoOpenDocumentOnAttribute(null, $valueId);
     }
