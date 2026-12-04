@@ -38,6 +38,8 @@ Route::middleware(['auth:sanctum', 'tenant.context', 'load.scopes'])->group(func
         ->middleware('permission:product-catalog.variant.update');
     Route::delete('variants/{productVariantId}', [ProductCatalogController::class, 'variantsDestroy'])
         ->middleware('permission:product-catalog.variant.delete');
+    Route::post('variants/{productVariantId}/restore', [ProductCatalogController::class, 'variantsRestore'])
+        ->middleware('permission:product-catalog.variant.update');
 
     // W1 attributes
     Route::get('attributes', [ProductCatalogController::class, 'attributesIndex'])
