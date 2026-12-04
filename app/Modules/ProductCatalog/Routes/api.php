@@ -1,6 +1,7 @@
 <?php
 
 use App\Modules\ProductCatalog\Controllers\ProductCatalogController;
+use App\Modules\ProductCatalog\Controllers\ProductVariantImageController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -63,4 +64,15 @@ Route::middleware(['auth:sanctum', 'tenant.context', 'load.scopes'])->group(func
         ->middleware('permission:product-catalog.template.update');
     Route::post('templates/{productTemplateId}/generate-variants', [ProductCatalogController::class, 'generateVariants'])
         ->middleware('permission:product-catalog.variant.create');
+
+    // Variant image gallery (local disk; object storage later)
+    Route::get('variants/{productVariantId}/images', [ProductVariantImageController::class, 'index'])
+        ->middleware('permission:product-catalog.variant.view');
+    Route::post('variants/{productVariantId}/images', [ProductVariantImageController::class, 'store'])
+        ->middleware('permission:product-catalog.variant.update');
+    Route::post('variant-images/{productVariantImageId}/primary', [ProductVariantImageController::class, 'setPrimary'])
+        ->middleware('permission:product-catalog.variant.update');
+    Route::delete('variant-images/{productVariantImageId}', [ProductVariantImageController::class, 'destroy'])
+        ->middleware('permission:product-catalog.variant.update');
+
 });
