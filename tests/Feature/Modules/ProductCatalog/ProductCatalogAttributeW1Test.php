@@ -2,22 +2,24 @@
 
 namespace Tests\Feature\Modules\ProductCatalog;
 
-use App\Modules\Identity\Models\TenantPermission;
-use App\Modules\Identity\Models\TenantRole;
-use App\Modules\Identity\Models\TenantRolePermission;
-use App\Modules\Identity\Models\TenantUser;
-use App\Modules\Identity\Models\TenantUserRole;
-use App\Modules\Identity\Models\User;
+use App\Base\Context\ScopeContext;
+use App\Base\Context\TenantContext;
+use App\Modules\IdentityCore\Models\TenantPermission;
+use App\Modules\IdentityCore\Models\TenantRole;
+use App\Modules\IdentityCore\Models\TenantRolePermission;
+use App\Modules\IdentityCore\Models\TenantUser;
+use App\Modules\IdentityCore\Models\TenantUserRole;
+use App\Modules\IdentityCore\Models\User;
 use App\Modules\SaasPlatform\Models\Tenant;
-use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
 
+/**
+ * ProductCatalog W1 — attributes, template matrix, generate variants.
+ */
 class ProductCatalogAttributeW1Test extends TestCase
 {
-    use RefreshDatabase;
-
     protected Tenant $tenantA;
 
     protected User $userA;
@@ -87,10 +89,24 @@ class ProductCatalogAttributeW1Test extends TestCase
             'tenant_role_id' => $roleA->tenant_role_id,
         ]);
 
-        $this->tokenA = $this->userA->createToken('test')->plainTextToken;
+        $this->tokenA = $this->userA->createToken(
+            'pcat-w1-a',
+            ['tenant:'.$this->tenantA->tenant_id]
+        )->plainTextToken;
+
+        TenantContext::getInstance()->setTenantId($this->tenantA->tenant_id);
+        app()->instance('current_tenant_id', $this->tenantA->tenant_id);
+        ScopeContext::resetInstance();
     }
 
-    private function headers(): array
+    protected function tearDown(): void
+    {
+        ScopeContext::resetInstance();
+        TenantContext::resetInstance();
+        parent::tearDown();
+    }
+
+    protected function authHeaders(): array
     {
         return [
             'Authorization' => 'Bearer '.$this->tokenA,
@@ -102,7 +118,7 @@ class ProductCatalogAttributeW1Test extends TestCase
     #[Test]
     public function can_define_attributes_set_matrix_and_generate_variants(): void
     {
-        $h = $this->headers();
+        $h = $this->authHeaders();
 
         $tpl = $this->withHeaders($h)->postJson('/api/v1/product-catalog/templates', [
             'code' => 'SHOE',
