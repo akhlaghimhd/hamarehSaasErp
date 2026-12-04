@@ -12,16 +12,22 @@ class PricingService
 {
     /**
      * List price lists for one company only (holding isolation at company boundary).
+     *
+     * @param  bool  $onlyTrashed  soft-deleted lists only
      */
-    public function listPriceLists(?string $companyId = null)
+    public function listPriceLists(?string $companyId = null, bool $onlyTrashed = false)
     {
         if (! $companyId) {
             throw new \InvalidArgumentException('شناسه شرکت برای فهرست لیست قیمت الزامی است.');
         }
 
-        return PriceList::query()
-            ->where('company_id', $companyId)
-            ->orderByDesc('is_default')
+        $q = PriceList::query()->where('company_id', $companyId);
+
+        if ($onlyTrashed) {
+            $q->onlyTrashed();
+        }
+
+        return $q->orderByDesc('is_default')
             ->orderBy('code')
             ->get();
     }
@@ -35,15 +41,7 @@ class PricingService
         }
 
         if (! empty($data['is_default'])) {
-            PriceList::where('company_id', $data['company_id'])
-                ->where('is_default', true)
-                ->get()
-                ->each(function (PriceList $pl) {
-                    $pl->update([
-                        'is_default' => false,
-                        'row_version' => ((int) ($pl->row_version ?? 1)) + 1,
-                    ]);
-                });
+            $this->clearDefaultForCompany($data['company_id']);
         }
 
         return PriceList::create([
@@ -61,9 +59,88 @@ class PricingService
         ]);
     }
 
+    public function updatePriceList(string $priceListId, array $data): PriceList
+    {
+        $list = PriceList::where('price_list_id', $priceListId)->firstOrFail();
+
+        if (array_key_exists('code', $data) && $data['code'] !== $list->code) {
+            $dup = PriceList::where('company_id', $list->company_id)
+                ->where('code', $data['code'])
+                ->where('price_list_id', '!=', $priceListId)
+                ->exists();
+            if ($dup) {
+                throw new \InvalidArgumentException('کد لیست قیمت در این شرکت تکراری است.');
+            }
+        }
+
+        if (! empty($data['is_default'])) {
+            $this->clearDefaultForCompany((string) $list->company_id, $priceListId);
+        }
+
+        $payload = [
+            'row_version' => ((int) ($list->row_version ?? 1)) + 1,
+        ];
+        foreach (['code', 'name', 'currency_code', 'valid_from', 'valid_to'] as $k) {
+            if (array_key_exists($k, $data)) {
+                $payload[$k] = $data[$k];
+            }
+        }
+        if (array_key_exists('is_default', $data)) {
+            $payload['is_default'] = (bool) $data['is_default'];
+        }
+        if (array_key_exists('status', $data)) {
+            $payload['status'] = (int) $data['status'];
+            if ((int) $data['status'] !== 1) {
+                $payload['is_default'] = false;
+            }
+        }
+
+        $list->update($payload);
+
+        return $list->fresh();
+    }
+
+    public function softDeletePriceList(string $priceListId): void
+    {
+        $list = PriceList::where('price_list_id', $priceListId)->firstOrFail();
+        if ($list->is_default) {
+            $list->update([
+                'is_default' => false,
+                'status' => 0,
+                'row_version' => ((int) ($list->row_version ?? 1)) + 1,
+            ]);
+        }
+        $list->delete();
+    }
+
+    public function restorePriceList(string $priceListId): PriceList
+    {
+        $list = PriceList::onlyTrashed()->where('price_list_id', $priceListId)->firstOrFail();
+        $list->restore();
+        $list->update([
+            'status' => 1,
+            'row_version' => ((int) ($list->row_version ?? 1)) + 1,
+        ]);
+
+        return $list->fresh();
+    }
+
+    private function clearDefaultForCompany(string $companyId, ?string $exceptId = null): void
+    {
+        $q = PriceList::where('company_id', $companyId)->where('is_default', true);
+        if ($exceptId) {
+            $q->where('price_list_id', '!=', $exceptId);
+        }
+        $q->get()->each(function (PriceList $pl) {
+            $pl->update([
+                'is_default' => false,
+                'row_version' => ((int) ($pl->row_version ?? 1)) + 1,
+            ]);
+        });
+    }
+
     /**
      * Quantity-break items for a price list (optional filter by variants).
-     * Pattern: Dynamics trade agreement lines / Odoo pricelist min_quantity.
      *
      * @param  array<int, string>|null  $variantIds
      */
