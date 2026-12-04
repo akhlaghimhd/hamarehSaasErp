@@ -1,1 +1,62 @@
-PLACEHOLDER
+<?php
+
+use App\Modules\ProductCatalog\Controllers\ProductCatalogController;
+use Illuminate\Support\Facades\Route;
+
+/*
+| ProductCatalog W0/W1 — /api/v1/product-catalog/...
+| Permissions: product-catalog.{category|template|variant|attribute}.{view|create|update|delete}
+*/
+
+Route::middleware(['auth:sanctum', 'tenant.context', 'load.scopes'])->group(function () {
+
+    Route::get('categories', [ProductCatalogController::class, 'categoriesIndex'])
+        ->middleware('permission:product-catalog.category.view');
+    Route::post('categories', [ProductCatalogController::class, 'categoriesStore'])
+        ->middleware('permission:product-catalog.category.create');
+    Route::put('categories/{productCategoryId}', [ProductCatalogController::class, 'categoriesUpdate'])
+        ->middleware('permission:product-catalog.category.update');
+    Route::delete('categories/{productCategoryId}', [ProductCatalogController::class, 'categoriesDestroy'])
+        ->middleware('permission:product-catalog.category.delete');
+
+    Route::get('templates', [ProductCatalogController::class, 'templatesIndex'])
+        ->middleware('permission:product-catalog.template.view');
+    Route::post('templates', [ProductCatalogController::class, 'templatesStore'])
+        ->middleware('permission:product-catalog.template.create');
+    Route::get('templates/{productTemplateId}', [ProductCatalogController::class, 'templatesShow'])
+        ->middleware('permission:product-catalog.template.view');
+    Route::put('templates/{productTemplateId}', [ProductCatalogController::class, 'templatesUpdate'])
+        ->middleware('permission:product-catalog.template.update');
+    Route::delete('templates/{productTemplateId}', [ProductCatalogController::class, 'templatesDestroy'])
+        ->middleware('permission:product-catalog.template.delete');
+
+    Route::get('variants', [ProductCatalogController::class, 'variantsIndex'])
+        ->middleware('permission:product-catalog.variant.view');
+    Route::post('templates/{productTemplateId}/variants', [ProductCatalogController::class, 'variantsStore'])
+        ->middleware('permission:product-catalog.variant.create');
+    Route::put('variants/{productVariantId}', [ProductCatalogController::class, 'variantsUpdate'])
+        ->middleware('permission:product-catalog.variant.update');
+    Route::delete('variants/{productVariantId}', [ProductCatalogController::class, 'variantsDestroy'])
+        ->middleware('permission:product-catalog.variant.delete');
+
+    // W1 attributes
+    Route::get('attributes', [ProductCatalogController::class, 'attributesIndex'])
+        ->middleware('permission:product-catalog.attribute.view');
+    Route::post('attributes', [ProductCatalogController::class, 'attributesStore'])
+        ->middleware('permission:product-catalog.attribute.create');
+    Route::post('attributes/{productAttributeId}/values', [ProductCatalogController::class, 'attributeValuesStore'])
+        ->middleware('permission:product-catalog.attribute.create');
+    Route::put('attributes/{productAttributeId}', [ProductCatalogController::class, 'attributesUpdate'])
+        ->middleware('permission:product-catalog.attribute.update');
+    Route::delete('attributes/{productAttributeId}', [ProductCatalogController::class, 'attributesDestroy'])
+        ->middleware('permission:product-catalog.attribute.delete');
+    Route::delete('attributes/{productAttributeId}/values/{productAttributeValueId}', [ProductCatalogController::class, 'attributeValuesDestroy'])
+        ->middleware('permission:product-catalog.attribute.delete');
+
+    Route::get('templates/{productTemplateId}/attribute-matrix', [ProductCatalogController::class, 'templateMatrixShow'])
+        ->middleware('permission:product-catalog.template.view');
+    Route::put('templates/{productTemplateId}/attribute-matrix', [ProductCatalogController::class, 'templateMatrixUpdate'])
+        ->middleware('permission:product-catalog.template.update');
+    Route::post('templates/{productTemplateId}/generate-variants', [ProductCatalogController::class, 'generateVariants'])
+        ->middleware('permission:product-catalog.variant.create');
+});
