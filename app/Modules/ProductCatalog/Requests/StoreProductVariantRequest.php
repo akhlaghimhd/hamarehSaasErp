@@ -25,6 +25,14 @@ class StoreProductVariantRequest extends FormRequest
             'weight_net' => ['nullable', 'numeric'],
             'weight_gross' => ['nullable', 'numeric'],
             'weight_uom_code' => ['nullable', 'string', 'max:20'],
+            'length_val' => ['nullable', 'numeric', 'min:0'],
+            'width_val' => ['nullable', 'numeric', 'min:0'],
+            'height_val' => ['nullable', 'numeric', 'min:0'],
+            'dimension_uom_code' => ['nullable', 'string', 'max:20'],
+            'min_order_qty' => ['nullable', 'numeric', 'min:0'],
+            'order_multiple' => ['nullable', 'numeric', 'min:0'],
+            'notes' => ['nullable', 'string', 'max:2000'],
+            'image_url' => ['nullable', 'string', 'max:500'],
         ];
     }
 }
