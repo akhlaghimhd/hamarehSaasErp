@@ -21,6 +21,7 @@ class ProductVariant extends Model
     protected $keyType = 'string';
 
     protected $fillable = [
+        'product_variant_id',
         'tenant_id',
         'product_template_id',
         'sku',

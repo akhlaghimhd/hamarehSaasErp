@@ -183,6 +183,10 @@ class ProductAttributeService
     {
         $template = ProductTemplate::where('product_template_id', $templateId)->firstOrFail();
         $tenantId = TenantContext::getInstance()->getTenantId();
+        if (! $tenantId) {
+            throw new \InvalidArgumentException('بافت tenant برای تولید واحد فروش تنظیم نشده است.');
+        }
+
         $matrix = $this->getTemplateMatrix($templateId);
         $dims = [];
         foreach ($matrix as $line) {
@@ -196,7 +200,10 @@ class ProductAttributeService
             ];
         }
         if (count($dims) === 0) {
-            throw new \InvalidArgumentException('برای تولید واحد فروش حداقل یک ویژگی با مقدار انتخاب‌شده لازم است.');
+            throw new \InvalidArgumentException(
+                'برای تولید خودکار واحد فروش، در ماتریس ویژگی حداقل یک ویژگی با مقدار انتخاب‌شده لازم است. '
+                .'یا از «ثبت دستی» در تب واحدهای فروش استفاده کنید.'
+            );
         }
 
         $combos = [[]];
@@ -220,23 +227,41 @@ class ProductAttributeService
             $skipped = 0;
             $out = [];
             foreach ($combos as $combo) {
-                $codes = array_map(fn ($v) => $v['code'], $combo);
+                $codes = array_map(fn ($v) => preg_replace('/[^A-Za-z0-9\-_]/', '', (string) $v['code']) ?: 'X', $combo);
                 $names = array_map(fn ($v) => $v['name'], $combo);
-                $sku = substr(($template->code ?: 'SKU').'-'.implode('-', $codes), 0, 64);
-                if (ProductVariant::where('sku', $sku)->exists()) {
+                $baseSku = substr(($template->code ?: 'SKU').'-'.implode('-', $codes), 0, 64);
+                $sku = $baseSku;
+
+                // اگر همین ترکیب قبلاً برای این قالب هست → رد کن
+                $existingSameCombo = ProductVariant::query()
+                    ->where('product_template_id', $templateId)
+                    ->where('sku', $sku)
+                    ->exists();
+                if ($existingSameCombo) {
                     $skipped++;
                     continue;
                 }
+
+                // برخورد SKU در tenant (حتی soft-deleted) → پسوند یکتا
+                if (ProductVariant::withTrashed()->where('sku', $sku)->exists()) {
+                    $sku = substr($baseSku, 0, 56).'-'.Str::lower(Str::random(6));
+                }
+
+                $variantId = (string) Str::uuid();
                 $variant = ProductVariant::create([
-                    'product_variant_id' => (string) Str::uuid(),
+                    'product_variant_id' => $variantId,
                     'tenant_id' => $tenantId,
                     'product_template_id' => $templateId,
                     'sku' => $sku,
-                    'name_override' => implode(' / ', $names),
+                    'barcode' => null,
+                    'name_override' => mb_substr(implode(' / ', $names), 0, 200),
                     'is_active' => true,
                     'is_stockable' => (bool) ($template->is_stockable ?? true),
+                    'requires_batch' => false,
+                    'requires_serial' => false,
                     'row_version' => 1,
                 ]);
+
                 foreach ($combo as $val) {
                     ProductVariantAttributeValue::create([
                         'product_variant_attribute_value_id' => (string) Str::uuid(),
@@ -248,7 +273,12 @@ class ProductAttributeService
                     ]);
                 }
                 $created++;
-                $out[] = $variant;
+                $out[] = [
+                    'product_variant_id' => $variant->product_variant_id,
+                    'sku' => $variant->sku,
+                    'name_override' => $variant->name_override,
+                    'is_active' => $variant->is_active,
+                ];
             }
 
             return [

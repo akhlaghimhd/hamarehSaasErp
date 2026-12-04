@@ -303,6 +303,13 @@ class ProductCatalogController extends Controller
             $result = $this->attributeService->generateVariants($productTemplateId);
         } catch (\InvalidArgumentException $e) {
             return response()->json(['status' => 'error', 'message' => $e->getMessage()], 422);
+        } catch (\Throwable $e) {
+            report($e);
+
+            return response()->json([
+                'status' => 'error',
+                'message' => 'تولید واحد فروش ناموفق بود: '.$e->getMessage(),
+            ], 500);
         }
 
         return response()->json([
