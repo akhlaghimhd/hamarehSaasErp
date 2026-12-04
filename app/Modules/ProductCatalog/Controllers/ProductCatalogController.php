@@ -54,7 +54,7 @@ class ProductCatalogController extends Controller
 
     public function templatesIndex(Request $request): JsonResponse
     {
-        $items = $this->service->listTemplates($request->query());
+        $items = $this->service->listTemplates($request->boolean('only_trashed'));
 
         return response()->json(['status' => 'success', 'data' => $items]);
     }
