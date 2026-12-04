@@ -91,9 +91,11 @@ class ProductCatalogController extends Controller
     {
         $templateId = $request->query('product_template_id');
         $onlyTrashed = $request->boolean('only_trashed');
+        $withAttributes = $request->boolean('with_attributes', true);
         $items = $this->service->listVariants(
             is_string($templateId) ? $templateId : null,
-            $onlyTrashed
+            $onlyTrashed,
+            $withAttributes
         );
 
         return response()->json(['status' => 'success', 'data' => $items]);
