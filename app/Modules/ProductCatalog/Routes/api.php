@@ -55,6 +55,10 @@ Route::middleware(['auth:sanctum', 'tenant.context', 'load.scopes'])->group(func
         ->middleware('permission:product-catalog.attribute.update');
     Route::delete('attributes/{productAttributeId}', [ProductCatalogController::class, 'attributesDestroy'])
         ->middleware('permission:product-catalog.attribute.delete');
+    Route::post('attributes/{productAttributeId}/restore', [ProductCatalogController::class, 'attributesRestore'])
+        ->middleware('permission:product-catalog.attribute.update');
+    Route::delete('attributes/{productAttributeId}/force', [ProductCatalogController::class, 'attributesForceDestroy'])
+        ->middleware('permission:product-catalog.attribute.delete');
     Route::delete('attributes/{productAttributeId}/values/{productAttributeValueId}', [ProductCatalogController::class, 'attributeValuesDestroy'])
         ->middleware('permission:product-catalog.attribute.delete');
 
