@@ -103,28 +103,9 @@ class CompanyService
         return $company;
     }
 
-    public function getAllCompanies(bool $onlyTrashed = false, bool $light = false)
+    public function getAllCompanies(bool $onlyTrashed = false)
     {
-        $q = Company::query();
-
-        if ($light) {
-            $q->select([
-                'company_id',
-                'tenant_id',
-                'code',
-                'name',
-                'legal_name',
-                'is_primary',
-                'is_active',
-                'parent_company_id',
-                'entity_kind',
-                'status',
-                'created_at',
-                'deleted_at',
-            ]);
-        } else {
-            $q->withCount(['branches', 'departments', 'children']);
-        }
+        $q = Company::query()->withCount(['branches', 'departments', 'children']);
 
         if ($onlyTrashed) {
             $q->onlyTrashed();
@@ -173,43 +154,66 @@ class CompanyService
             ? $dto->baseCurrencyId
             : $company->base_currency_id;
 
-        $rateType = $this->normalizeRateType(
-            $dto->defaultConsolRateType !== null
-                ? $dto->defaultConsolRateType
-                : $company->default_consol_rate_type
-        );
+        $chartId = $dto->chartOfAccountsIdProvided
+            ? $dto->chartOfAccountsId
+            : $company->chart_of_accounts_id;
 
-        $this->assertParentValid($tenantId, $parentId, $companyId);
-        $this->assertEntityKindRules($entityKind, $parentId);
-        $this->assertEliminationCurrency($tenantId, $entityKind, $parentId, $baseCurrencyId);
+        $rateType = $dto->defaultConsolRateTypeProvided
+            ? $this->normalizeRateType($dto->defaultConsolRateType)
+            : $company->default_consol_rate_type;
 
-        if ($company->is_primary && ! $isPrimary) {
-            throw new \Exception(
-                'شرکت اصلی (ریشه) نمی‌تواند زیرمجموعهٔ شرکت دیگری شود. جابه‌جایی ریشه فقط توسط مالک پلتفرم مجاز است.'
-            );
-        }
-        if (! $company->is_primary && $isPrimary) {
-            throw new \Exception(
-                'انتقال پرچم شرکت اصلی فقط توسط مالک پلتفرم مجاز است.'
-            );
-        }
-        if ($isPrimary) {
+        if ($company->is_primary) {
+            if ($parentId !== null && $parentId !== '') {
+                throw new \Exception(
+                    'شرکت اصلی (ریشه) نمی‌تواند زیرمجموعهٔ شرکت دیگری شود. جابه‌جایی ریشه فقط توسط مالک پلتفرم مجاز است.'
+                );
+            }
             $parentId = null;
+            $isPrimary = true;
         } else {
             if ($parentId === null || $parentId === '') {
                 throw new \Exception(
                     'شرکت غیر اصلی باید شرکت والد داشته باشد. ایجاد ریشهٔ دوم مجاز نیست.'
                 );
             }
+            if ($isPrimary === true) {
+                throw new \Exception(
+                    'انتقال پرچم شرکت اصلی فقط توسط مالک پلتفرم مجاز است.'
+                );
+            }
+            $isPrimary = false;
         }
 
-        $company = DB::transaction(function () use ($company, $dto, $entityKind, $parentId, $isPrimary, $baseCurrencyId, $rateType, $tenantId) {
-            if ($isPrimary && ! $company->is_primary) {
-                $this->clearPrimaryFlags($tenantId);
+        $this->assertParentValid($tenantId, $parentId, $companyId);
+        $this->assertEntityKindRules($entityKind, $parentId);
+        $this->assertEliminationCurrency($tenantId, $entityKind, $parentId, $baseCurrencyId);
+
+        if ($company->is_primary && $isPrimary === false) {
+            throw new \Exception('نمی‌توان پرچم شرکت اصلی را بدون تعیین جایگزین برداشت.');
+        }
+
+        if ($company->is_primary && $dto->isActive === false) {
+            throw new \Exception('شرکت اصلی قابل غیرفعال‌سازی نیست.');
+        }
+
+        $company = DB::transaction(function () use (
+            $company,
+            $tenantId,
+            $dto,
+            $entityKind,
+            $parentId,
+            $isPrimary,
+            $baseCurrencyId,
+            $chartId,
+            $rateType
+        ) {
+            if ($isPrimary === true) {
+                $this->clearPrimaryFlags($tenantId, $company->company_id);
             }
 
             $company->update([
                 'code'                      => $dto->code,
+                'ref_code'                  => $dto->refCodeProvided ? $dto->refCode : $company->ref_code,
                 'name'                      => $dto->name,
                 'legal_name'                => $dto->legalName ?? $dto->name,
                 'trade_name'                => $dto->tradeName,
@@ -228,9 +232,7 @@ class CompanyService
                 'parent_company_id'         => $parentId,
                 'entity_kind'               => $entityKind,
                 'base_currency_id'          => $baseCurrencyId,
-                'chart_of_accounts_id'      => $dto->chartOfAccountsIdProvided
-                    ? $dto->chartOfAccountsId
-                    : $company->chart_of_accounts_id,
+                'chart_of_accounts_id'      => $chartId,
                 'default_consol_rate_type'  => $rateType,
                 'row_version'               => ((int) ($company->row_version ?? 1)) + 1,
             ]);
@@ -239,43 +241,150 @@ class CompanyService
         });
 
         HierarchySyncService::safe(function (HierarchySyncService $sync) use ($company) {
-            $sync->syncCompany($company);
-            $sync->syncBranchesForCompany($company->company_id);
+            $fresh = $company->fresh() ?? $company;
+            $sync->syncCompany($fresh);
+            $sync->syncBranchesForCompany($fresh->company_id);
         });
 
-        return $company;
+        return $company->fresh() ?? $company;
     }
 
     public function deleteCompany(string $companyId): void
     {
         $tenantId = TenantContext::getInstance()->getTenantId();
-        $company = Company::where('tenant_id', $tenantId)->where('company_id', $companyId)->firstOrFail();
+
+        $company = Company::where('tenant_id', $tenantId)
+            ->where('company_id', $companyId)
+            ->firstOrFail();
+
         $this->scopeAccessGuard->assertAccess('COMPANY', $companyId);
 
         if ($company->is_primary) {
             throw new \Exception('شرکت اصلی قابل حذف نیست.');
         }
 
-        $children = Company::where('parent_company_id', $companyId)->count();
-        if ($children > 0) {
+        if ($company->children()->exists()) {
             throw new \Exception('این شرکت دارای زیرمجموعه است و قابل حذف نیست.');
         }
 
-        $company->delete();
+        $branchIds = Branch::where('tenant_id', $tenantId)
+            ->where('company_id', $companyId)
+            ->pluck('branch_id')
+            ->all();
+
+        DB::transaction(function () use ($company, $tenantId, $companyId, $branchIds) {
+            if ($branchIds !== []) {
+                Department::where('tenant_id', $tenantId)
+                    ->where(function ($q) use ($companyId, $branchIds) {
+                        $q->where('company_id', $companyId)
+                            ->orWhereIn('branch_id', $branchIds);
+                    })
+                    ->update([
+                        'is_active'   => false,
+                        'updated_at'  => now(),
+                    ]);
+
+                Department::where('tenant_id', $tenantId)
+                    ->where(function ($q) use ($companyId, $branchIds) {
+                        $q->where('company_id', $companyId)
+                            ->orWhereIn('branch_id', $branchIds);
+                    })
+                    ->delete();
+
+                Branch::where('tenant_id', $tenantId)
+                    ->where('company_id', $companyId)
+                    ->update([
+                        'is_active'  => false,
+                        'updated_at' => now(),
+                    ]);
+
+                Branch::where('tenant_id', $tenantId)
+                    ->where('company_id', $companyId)
+                    ->delete();
+            }
+
+            $company->update([
+                'is_active'   => false,
+                'status'      => 2,
+                'row_version' => ((int) ($company->row_version ?? 1)) + 1,
+            ]);
+            $this->cascadeDeactivateSubtree($tenantId, (string) $companyId);
+            $company->delete();
+        });
+
+        HierarchySyncService::safe(function (HierarchySyncService $sync) use ($companyId, $branchIds) {
+            foreach ($branchIds as $bid) {
+                $sync->deactivateEntityNodes('BRANCH', (string) $bid);
+            }
+            $sync->deactivateEntityNodes('COMPANY', $companyId);
+        });
     }
 
     public function restoreCompany(string $companyId): Company
     {
         $tenantId = TenantContext::getInstance()->getTenantId();
+
         $company = Company::onlyTrashed()
             ->where('tenant_id', $tenantId)
             ->where('company_id', $companyId)
             ->firstOrFail();
 
-        $company->restore();
-        $company->update(['row_version' => ((int) ($company->row_version ?? 1)) + 1]);
+        $this->scopeAccessGuard->assertAccess('COMPANY', $companyId);
 
-        return $company->fresh();
+        if (Company::where('tenant_id', $tenantId)->where('code', $company->code)->exists()) {
+            throw new \Exception('کد این شرکت با یک شرکت فعال دیگر تداخل دارد.');
+        }
+
+        if (!$company->is_primary && ($company->parent_company_id === null || $company->parent_company_id === '')) {
+            $rootId = Company::where('tenant_id', $tenantId)
+                ->where('is_primary', true)
+                ->value('company_id');
+            if (!$rootId) {
+                throw new \Exception('شرکت اصلی برای اتصال والد یافت نشد. با پشتیبانی پلتفرم تماس بگیرید.');
+            }
+            $company->parent_company_id = $rootId;
+        }
+
+        $company = DB::transaction(function () use ($company, $tenantId, $companyId) {
+            $company->restore();
+            $company->update([
+                'is_active'         => false,
+                'parent_company_id' => $company->parent_company_id,
+                'row_version'       => ((int) ($company->row_version ?? 1)) + 1,
+            ]);
+
+            $trashedBranches = Branch::onlyTrashed()
+                ->where('tenant_id', $tenantId)
+                ->where('company_id', $companyId)
+                ->get();
+
+            foreach ($trashedBranches as $branch) {
+                $codeClash = Branch::where('tenant_id', $tenantId)
+                    ->where('company_id', $companyId)
+                    ->where('code', $branch->code)
+                    ->exists();
+                if ($codeClash) {
+                    continue;
+                }
+                $branch->restore();
+                $branch->update([
+                    'is_active'   => false,
+                    'row_version' => ((int) ($branch->row_version ?? 1)) + 1,
+                ]);
+            }
+
+            $this->ensureDefaultBranchQuietly($companyId, $tenantId);
+
+            return $company->fresh();
+        });
+
+        HierarchySyncService::safe(function (HierarchySyncService $sync) use ($company) {
+            $fresh = $company->fresh() ?? $company;
+            $sync->syncCompany($fresh);
+            $sync->syncBranchesForCompany($fresh->company_id);
+        });
+
+        return $company->fresh() ?? $company;
     }
 
     public function getCompanyById(string $companyId, bool $withTrashed = true): ?Company
@@ -321,7 +430,7 @@ class CompanyService
                 'is_active'   => true,
                 'status'      => 1,
                 'is_primary'  => true,
-                'entity_kind' => 'operating',
+                'entity_kind' => 'OPERATING',
                 'row_version' => 1,
             ]);
             $this->ensureDefaultBranchQuietly($created->company_id, $tenantId);
@@ -332,20 +441,38 @@ class CompanyService
 
     private function ensureDefaultBranchQuietly(string $companyId, string $tenantId): void
     {
-        $exists = Branch::where('company_id', $companyId)->where('is_head_office', true)->exists();
-        if ($exists) {
-            return;
+        try {
+            app(BranchService::class)->ensureDefaultHqBranchForCompany($companyId, $tenantId);
+        } catch (\Throwable) {
         }
-        Branch::create([
-            'branch_id'      => (string) \Illuminate\Support\Str::uuid(),
-            'tenant_id'      => $tenantId,
-            'company_id'     => $companyId,
-            'code'           => 'HQ',
-            'name'           => 'دفتر مرکزی',
-            'is_head_office' => true,
-            'is_active'      => true,
-            'row_version'    => 1,
-        ]);
+    }
+
+    private function cascadeDeactivateSubtree(string $tenantId, string $rootCompanyId): array
+    {
+        $ids = [$rootCompanyId];
+        $queue = [$rootCompanyId];
+        while ($queue) {
+            $current = array_shift($queue);
+            $children = Company::where('tenant_id', $tenantId)
+                ->where('parent_company_id', $current)
+                ->pluck('company_id')
+                ->all();
+            foreach ($children as $cid) {
+                if (! in_array($cid, $ids, true)) {
+                    $ids[] = $cid;
+                    $queue[] = $cid;
+                }
+            }
+        }
+
+        foreach (array_slice($ids, 1) as $cid) {
+            Company::where('tenant_id', $tenantId)->where('company_id', $cid)->update([
+                'is_active' => false,
+                'status' => 2,
+            ]);
+        }
+
+        return $ids;
     }
 
     private function clearPrimaryFlags(string $tenantId, ?string $exceptCompanyId = null): void
@@ -365,28 +492,51 @@ class CompanyService
         if ($selfId !== null && $parentId === $selfId) {
             throw new \Exception('شرکت نمی‌تواند والد خودش باشد.');
         }
-        $parent = Company::where('tenant_id', $tenantId)->where('company_id', $selfId ? $parentId : $parentId)->first();
+        $parent = Company::where('tenant_id', $tenantId)->where('company_id', $parentId)->first();
         if (! $parent) {
             throw new \Exception('شرکت والد یافت نشد.');
+        }
+        if ($selfId !== null) {
+            $cursor = $parent;
+            $guard = 0;
+            while ($cursor && $guard < 50) {
+                if ((string) $cursor->company_id === (string) $selfId) {
+                    throw new \Exception('حلقه در سلسله‌مراتب شرکت مجاز نیست.');
+                }
+                $cursor = $cursor->parent_company_id
+                    ? Company::where('tenant_id', $tenantId)->where('company_id', $cursor->parent_company_id)->first()
+                    : null;
+                $guard++;
+            }
         }
     }
 
     private function assertEntityKindRules(string $entityKind, ?string $parentId): void
     {
-        // reserved
+        if ($entityKind === 'ELIMINATION' && ($parentId === null || $parentId === '')) {
+            throw new \Exception('شرکت حذفی باید شرکت والد داشته باشد.');
+        }
     }
 
     private function assertEliminationCurrency(string $tenantId, string $entityKind, ?string $parentId, ?string $baseCurrencyId): void
     {
-        // reserved
+        if ($entityKind !== 'ELIMINATION' || ! $parentId || ! $baseCurrencyId) {
+            return;
+        }
+        $parent = Company::where('tenant_id', $tenantId)->where('company_id', $parentId)->first();
+        if ($parent && $parent->base_currency_id && $parent->base_currency_id !== $baseCurrencyId) {
+            throw new \Exception('ارز پایه شرکت حذفی باید با شرکت والد یکسان باشد.');
+        }
     }
 
     private function normalizeEntityKind(?string $kind): string
     {
-        $k = strtolower(trim((string) $kind));
-        $allowed = ['operating', 'holding', 'elimination', 'consolidation'];
+        $k = strtoupper(trim((string) $kind));
+        if (in_array($k, ['OPERATING', 'CONSOLIDATION', 'ELIMINATION'], true)) {
+            return $k;
+        }
 
-        return in_array($k, $allowed, true) ? $k : 'operating';
+        return 'OPERATING';
     }
 
     private function normalizeRateType(?string $type): ?string

@@ -42,7 +42,7 @@ class ProductCatalogController extends Controller
     {
         $item = $this->service->updateCategory($productCategoryId, $request->validated());
 
-        return response()->json(['status' => 'success', 'message' => 'دسته به‌روزرسانی شد.', 'data' => $item]);
+        return response()->json(['status' => 'success', 'message' => 'دسته به‌روز شد.', 'data' => $item]);
     }
 
     public function categoriesDestroy(string $productCategoryId): JsonResponse
@@ -77,7 +77,7 @@ class ProductCatalogController extends Controller
     {
         $item = $this->service->updateTemplate($productTemplateId, $request->validated());
 
-        return response()->json(['status' => 'success', 'message' => 'قالب محصول به‌روزرسانی شد.', 'data' => $item]);
+        return response()->json(['status' => 'success', 'message' => 'قالب محصول به‌روز شد.', 'data' => $item]);
     }
 
     public function templatesDestroy(string $productTemplateId): JsonResponse
@@ -91,11 +91,9 @@ class ProductCatalogController extends Controller
     {
         $templateId = $request->query('product_template_id');
         $onlyTrashed = $request->boolean('only_trashed');
-        $withAttributes = $request->has('with_attributes')
-            ? $request->boolean('with_attributes')
-            : true;
+        $withAttributes = $request->boolean('with_attributes', true);
         $items = $this->service->listVariants(
-            $templateId ? (string) $templateId : null,
+            is_string($templateId) ? $templateId : null,
             $onlyTrashed,
             $withAttributes
         );
@@ -114,12 +112,16 @@ class ProductCatalogController extends Controller
     {
         $item = $this->service->updateVariant($productVariantId, $request->validated());
 
-        return response()->json(['status' => 'success', 'message' => 'واحد فروش به‌روزرسانی شد.', 'data' => $item]);
+        return response()->json(['status' => 'success', 'message' => 'واحد فروش به‌روز شد.', 'data' => $item]);
     }
 
     public function variantsDestroy(string $productVariantId): JsonResponse
     {
-        $this->service->deleteVariant($productVariantId);
+        try {
+            $this->service->deleteVariant($productVariantId);
+        } catch (\InvalidArgumentException $e) {
+            return response()->json(['status' => 'error', 'message' => $e->getMessage()], 422);
+        }
 
         return response()->json(['status' => 'success', 'message' => 'واحد فروش حذف شد.']);
     }
@@ -133,51 +135,77 @@ class ProductCatalogController extends Controller
 
     public function variantsForceDestroy(string $productVariantId): JsonResponse
     {
-        $this->service->forceDeleteVariant($productVariantId);
+        try {
+            $this->service->forceDeleteVariant($productVariantId);
+        } catch (\InvalidArgumentException $e) {
+            return response()->json(['status' => 'error', 'message' => $e->getMessage()], 422);
+        }
 
         return response()->json(['status' => 'success', 'message' => 'واحد فروش برای همیشه حذف شد.']);
     }
 
     public function attributesIndex(Request $request): JsonResponse
     {
-        $items = $this->attributeService->listAttributes(
-            withValues: true,
-            onlyTrashed: $request->boolean('only_trashed')
-        );
+        try {
+            $onlyTrashed = $request->boolean('only_trashed');
+            $data = $this->attributeService->listAttributes(true, $onlyTrashed);
+        } catch (\Throwable $e) {
+            report($e);
 
-        return response()->json(['status' => 'success', 'data' => $items]);
+            return response()->json([
+                'status' => 'error',
+                'message' => 'بارگذاری ویژگی‌ها ناموفق بود: '.$e->getMessage(),
+            ], 500);
+        }
+
+        return response()->json([
+            'status' => 'success',
+            'data' => $data,
+        ]);
     }
 
     public function attributesStore(StoreProductAttributeRequest $request): JsonResponse
     {
-        $item = $this->attributeService->createAttribute($request->validated());
+        try {
+            $attr = $this->attributeService->createAttribute($request->validated());
+        } catch (\InvalidArgumentException $e) {
+            return response()->json(['status' => 'error', 'message' => $e->getMessage()], 422);
+        }
 
         return response()->json([
             'status' => 'success',
             'message' => 'ویژگی ایجاد شد.',
-            'data' => $item,
+            'data' => $attr->load('values'),
         ], 201);
     }
 
     public function attributeValuesStore(string $productAttributeId, StoreProductAttributeValueRequest $request): JsonResponse
     {
-        $item = $this->attributeService->createAttributeValue($productAttributeId, $request->validated());
+        try {
+            $val = $this->attributeService->createAttributeValue($productAttributeId, $request->validated());
+        } catch (\InvalidArgumentException $e) {
+            return response()->json(['status' => 'error', 'message' => $e->getMessage()], 422);
+        }
 
         return response()->json([
             'status' => 'success',
             'message' => 'مقدار ویژگی ایجاد شد.',
-            'data' => $item,
+            'data' => $val,
         ], 201);
     }
 
     public function attributesUpdate(string $productAttributeId, Request $request): JsonResponse
     {
-        $item = $this->attributeService->updateAttribute($productAttributeId, $request->all());
+        try {
+            $attr = $this->attributeService->updateAttribute($productAttributeId, $request->all());
+        } catch (\InvalidArgumentException $e) {
+            return response()->json(['status' => 'error', 'message' => $e->getMessage()], 422);
+        }
 
         return response()->json([
             'status' => 'success',
-            'message' => 'ویژگی به‌روزرسانی شد.',
-            'data' => $item,
+            'message' => 'ویژگی به‌روز شد.',
+            'data' => $attr,
         ]);
     }
 
@@ -189,17 +217,24 @@ class ProductCatalogController extends Controller
             return response()->json(['status' => 'error', 'message' => $e->getMessage()], 422);
         }
 
-        return response()->json(['status' => 'success', 'message' => 'ویژگی حذف شد.']);
+        return response()->json([
+            'status' => 'success',
+            'message' => 'ویژگی حذف شد.',
+        ]);
     }
 
     public function attributesRestore(string $productAttributeId): JsonResponse
     {
-        $item = $this->attributeService->restoreAttribute($productAttributeId);
+        try {
+            $attr = $this->attributeService->restoreAttribute($productAttributeId);
+        } catch (\InvalidArgumentException $e) {
+            return response()->json(['status' => 'error', 'message' => $e->getMessage()], 422);
+        }
 
         return response()->json([
             'status' => 'success',
             'message' => 'ویژگی بازیابی شد.',
-            'data' => $item,
+            'data' => $attr,
         ]);
     }
 
@@ -211,7 +246,10 @@ class ProductCatalogController extends Controller
             return response()->json(['status' => 'error', 'message' => $e->getMessage()], 422);
         }
 
-        return response()->json(['status' => 'success', 'message' => 'ویژگی برای همیشه حذف شد.']);
+        return response()->json([
+            'status' => 'success',
+            'message' => 'ویژگی برای همیشه حذف شد.',
+        ]);
     }
 
     public function attributeValuesDestroy(string $productAttributeId, string $productAttributeValueId): JsonResponse
@@ -222,27 +260,42 @@ class ProductCatalogController extends Controller
             return response()->json(['status' => 'error', 'message' => $e->getMessage()], 422);
         }
 
-        return response()->json(['status' => 'success', 'message' => 'مقدار ویژگی حذف شد.']);
+        return response()->json([
+            'status' => 'success',
+            'message' => 'مقدار ویژگی حذف شد.',
+        ]);
     }
 
     public function templateMatrixShow(string $productTemplateId): JsonResponse
     {
-        $items = $this->attributeService->getTemplateMatrix($productTemplateId);
+        try {
+            $data = $this->attributeService->getTemplateMatrix($productTemplateId);
+        } catch (\Throwable $e) {
+            report($e);
 
-        return response()->json(['status' => 'success', 'data' => $items]);
+            return response()->json([
+                'status' => 'error',
+                'message' => 'بارگذاری ماتریس ویژگی ناموفق بود: '.$e->getMessage(),
+            ], 500);
+        }
+
+        return response()->json([
+            'status' => 'success',
+            'data' => $data,
+        ]);
     }
 
     public function templateMatrixUpdate(string $productTemplateId, SetTemplateAttributeMatrixRequest $request): JsonResponse
     {
-        $items = $this->attributeService->setTemplateMatrix(
+        $data = $this->attributeService->setTemplateMatrix(
             $productTemplateId,
-            $request->validated()['attributes'] ?? []
+            $request->validated()['attributes']
         );
 
         return response()->json([
             'status' => 'success',
-            'message' => 'ماتریس ویژگی ذخیره شد.',
-            'data' => $items,
+            'message' => 'ماتریس ویژگی قالب ذخیره شد.',
+            'data' => $data,
         ]);
     }
 
@@ -265,6 +318,6 @@ class ProductCatalogController extends Controller
             'status' => 'success',
             'message' => 'واحدهای فروش از ماتریس تولید شدند.',
             'data' => $result,
-        ], 201);
+        ]);
     }
 }
