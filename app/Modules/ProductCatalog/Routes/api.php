@@ -4,8 +4,8 @@ use App\Modules\ProductCatalog\Controllers\ProductCatalogController;
 use Illuminate\Support\Facades\Route;
 
 /*
-| ProductCatalog W0 — /api/v1/product-catalog/...
-| Permissions: product-catalog.{category|template|variant}.{view|create|update|delete}
+| ProductCatalog W0/W1 — /api/v1/product-catalog/...
+| Permissions: product-catalog.{category|template|variant|attribute}.{view|create|update|delete}
 */
 
 Route::middleware(['auth:sanctum', 'tenant.context', 'load.scopes'])->group(function () {
@@ -38,4 +38,19 @@ Route::middleware(['auth:sanctum', 'tenant.context', 'load.scopes'])->group(func
         ->middleware('permission:product-catalog.variant.update');
     Route::delete('variants/{productVariantId}', [ProductCatalogController::class, 'variantsDestroy'])
         ->middleware('permission:product-catalog.variant.delete');
+
+    // W1 attributes
+    Route::get('attributes', [ProductCatalogController::class, 'attributesIndex'])
+        ->middleware('permission:product-catalog.attribute.view');
+    Route::post('attributes', [ProductCatalogController::class, 'attributesStore'])
+        ->middleware('permission:product-catalog.attribute.create');
+    Route::post('attributes/{productAttributeId}/values', [ProductCatalogController::class, 'attributeValuesStore'])
+        ->middleware('permission:product-catalog.attribute.create');
+
+    Route::get('templates/{productTemplateId}/attribute-matrix', [ProductCatalogController::class, 'templateMatrixShow'])
+        ->middleware('permission:product-catalog.template.view');
+    Route::put('templates/{productTemplateId}/attribute-matrix', [ProductCatalogController::class, 'templateMatrixUpdate'])
+        ->middleware('permission:product-catalog.template.update');
+    Route::post('templates/{productTemplateId}/generate-variants', [ProductCatalogController::class, 'generateVariants'])
+        ->middleware('permission:product-catalog.variant.create');
 });
