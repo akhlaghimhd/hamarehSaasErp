@@ -144,11 +144,21 @@ class ProductCatalogController extends Controller
 
     public function attributesIndex(Request $request): JsonResponse
     {
-        $onlyTrashed = $request->boolean('only_trashed');
+        try {
+            $onlyTrashed = $request->boolean('only_trashed');
+            $data = $this->attributeService->listAttributes(true, $onlyTrashed);
+        } catch (\Throwable $e) {
+            report($e);
+
+            return response()->json([
+                'status' => 'error',
+                'message' => 'بارگذاری ویژگی‌ها ناموفق بود: '.$e->getMessage(),
+            ], 500);
+        }
 
         return response()->json([
             'status' => 'success',
-            'data' => $this->attributeService->listAttributes(true, $onlyTrashed),
+            'data' => $data,
         ]);
     }
 
@@ -256,9 +266,20 @@ class ProductCatalogController extends Controller
 
     public function templateMatrixShow(string $productTemplateId): JsonResponse
     {
+        try {
+            $data = $this->attributeService->getTemplateMatrix($productTemplateId);
+        } catch (\Throwable $e) {
+            report($e);
+
+            return response()->json([
+                'status' => 'error',
+                'message' => 'بارگذاری ماتریس ویژگی ناموفق بود: '.$e->getMessage(),
+            ], 500);
+        }
+
         return response()->json([
             'status' => 'success',
-            'data' => $this->attributeService->getTemplateMatrix($productTemplateId),
+            'data' => $data,
         ]);
     }
 
