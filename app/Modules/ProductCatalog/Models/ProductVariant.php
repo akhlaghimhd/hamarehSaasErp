@@ -34,6 +34,14 @@ class ProductVariant extends Model
         'weight_net',
         'weight_gross',
         'weight_uom_code',
+        'length_val',
+        'width_val',
+        'height_val',
+        'dimension_uom_code',
+        'min_order_qty',
+        'order_multiple',
+        'notes',
+        'image_url',
         'created_by',
         'updated_by',
         'deleted_by',
@@ -50,6 +58,11 @@ class ProductVariant extends Model
             'valuation_method' => 'integer',
             'weight_net' => 'decimal:6',
             'weight_gross' => 'decimal:6',
+            'length_val' => 'decimal:6',
+            'width_val' => 'decimal:6',
+            'height_val' => 'decimal:6',
+            'min_order_qty' => 'decimal:4',
+            'order_multiple' => 'decimal:4',
             'row_version' => 'integer',
             'created_at' => 'datetime',
             'updated_at' => 'datetime',
@@ -62,7 +75,6 @@ class ProductVariant extends Model
         return $this->belongsTo(ProductTemplate::class, 'product_template_id', 'product_template_id');
     }
 
-    /** Effective stockable: variant override or template flag. */
     public function isEffectivelyStockable(): bool
     {
         if ($this->is_stockable !== null) {
