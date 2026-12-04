@@ -5,6 +5,7 @@ namespace App\Modules\Pricing\Services;
 use App\Base\Context\TenantContext;
 use App\Modules\Pricing\Models\PriceList;
 use App\Modules\Pricing\Models\PriceListItem;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 
 class PricingService
@@ -58,6 +59,28 @@ class PricingService
             'status' => (int) ($data['status'] ?? 1),
             'row_version' => 1,
         ]);
+    }
+
+    /**
+     * Quantity-break items for a price list (optional filter by variants).
+     * Pattern: Dynamics trade agreement lines / Odoo pricelist min_quantity.
+     *
+     * @param  array<int, string>|null  $variantIds
+     */
+    public function listItems(string $priceListId, ?array $variantIds = null): Collection
+    {
+        $list = PriceList::where('price_list_id', $priceListId)->firstOrFail();
+
+        $q = PriceListItem::query()
+            ->where('price_list_id', $list->price_list_id)
+            ->orderBy('product_variant_id')
+            ->orderBy('min_qty');
+
+        if ($variantIds !== null && count($variantIds) > 0) {
+            $q->whereIn('product_variant_id', $variantIds);
+        }
+
+        return $q->get();
     }
 
     public function addItem(string $priceListId, array $data): PriceListItem
@@ -120,7 +143,6 @@ class PricingService
             throw new \InvalidArgumentException('لیست قیمت فعالی برای این شرکت یافت نشد.');
         }
 
-        // جلوگیری از resolve لیست شرکت دیگر با company_id اشتباه
         if ((string) $list->company_id !== (string) $companyId) {
             throw new \InvalidArgumentException('لیست قیمت متعلق به این شرکت نیست.');
         }
