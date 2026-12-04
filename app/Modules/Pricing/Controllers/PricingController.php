@@ -53,6 +53,28 @@ class PricingController extends Controller
         ], 201);
     }
 
+    public function items(string $priceListId, Request $request): JsonResponse
+    {
+        $variantIds = $request->query('product_variant_ids');
+        $filter = null;
+        if (is_string($variantIds) && $variantIds !== '') {
+            $filter = array_values(array_filter(array_map('trim', explode(',', $variantIds))));
+        } elseif (is_array($variantIds)) {
+            $filter = array_values(array_filter(array_map('strval', $variantIds)));
+        }
+
+        try {
+            $data = $this->service->listItems($priceListId, $filter);
+        } catch (\Illuminate\Database\Eloquent\ModelNotFoundException $e) {
+            return response()->json(['status' => 'error', 'message' => 'لیست قیمت یافت نشد.'], 404);
+        }
+
+        return response()->json([
+            'status' => 'success',
+            'data' => $data,
+        ]);
+    }
+
     public function addItem(string $priceListId, AddPriceListItemRequest $request): JsonResponse
     {
         try {
