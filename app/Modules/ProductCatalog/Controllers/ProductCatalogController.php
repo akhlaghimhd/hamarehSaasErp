@@ -109,7 +109,11 @@ class ProductCatalogController extends Controller
 
     public function variantsUpdate(string $productVariantId, UpdateProductVariantRequest $request): JsonResponse
     {
-        $item = $this->service->updateVariant($productVariantId, $request->validated());
+        try {
+            $item = $this->service->updateVariant($productVariantId, $request->validated());
+        } catch (\InvalidArgumentException $e) {
+            return response()->json(['status' => 'error', 'message' => $e->getMessage()], 422);
+        }
 
         return response()->json(['status' => 'success', 'message' => 'واحد فروش به‌روز شد.', 'data' => $item]);
     }
@@ -134,6 +138,17 @@ class ProductCatalogController extends Controller
         }
 
         return response()->json(['status' => 'success', 'message' => 'واحد فروش بازیابی شد.', 'data' => $item]);
+    }
+
+    public function variantsForceDestroy(string $productVariantId): JsonResponse
+    {
+        try {
+            $this->service->forceDeleteVariant($productVariantId);
+        } catch (\InvalidArgumentException $e) {
+            return response()->json(['status' => 'error', 'message' => $e->getMessage()], 422);
+        }
+
+        return response()->json(['status' => 'success', 'message' => 'واحد فروش برای همیشه حذف شد.']);
     }
 
     public function attributesIndex(): JsonResponse
