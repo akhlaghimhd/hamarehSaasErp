@@ -20,7 +20,19 @@ class ProductAttributeService
 {
     public function listAttributes(bool $withValues = true, bool $onlyTrashed = false)
     {
-        $q = ProductAttribute::query();
+        $q = ProductAttribute::query()->select([
+            'product_attribute_id',
+            'tenant_id',
+            'code',
+            'name',
+            'display_type',
+            'sort_order',
+            'is_active',
+            'row_version',
+            'created_at',
+            'updated_at',
+            'deleted_at',
+        ]);
         if ($onlyTrashed) {
             $q->onlyTrashed();
         }
@@ -32,6 +44,17 @@ class ProductAttributeService
                 if ($onlyTrashed) {
                     $v->withTrashed();
                 }
+                $v->select([
+                    'product_attribute_value_id',
+                    'product_attribute_id',
+                    'code',
+                    'name',
+                    'color_hex',
+                    'sort_order',
+                    'is_active',
+                    'created_at',
+                    'deleted_at',
+                ]);
                 $v->orderByDesc('created_at');
             }]);
         }
@@ -74,8 +97,8 @@ class ProductAttributeService
 
         return ProductAttributeValue::create([
             'product_attribute_value_id' => (string) Str::uuid(),
-            'tenant_id' => $tenantId,
             'product_attribute_id' => $attributeId,
+            'tenant_id' => $tenantId,
             'code' => $data['code'],
             'name' => $data['name'],
             'color_hex' => $data['color_hex'] ?? null,
@@ -95,12 +118,27 @@ class ProductAttributeService
             return [];
         }
 
+        $attrIds = $links->pluck('product_attribute_id')->unique()->values()->all();
+
+        $attrs = ProductAttribute::query()
+            ->whereIn('product_attribute_id', $attrIds)
+            ->get(['product_attribute_id', 'code', 'name'])
+            ->keyBy('product_attribute_id');
+
         $selectedByAttr = ProductTemplateAttributeValue::where('product_template_id', $templateId)
-            ->get()
+            ->get(['product_attribute_id', 'product_attribute_value_id'])
             ->groupBy('product_attribute_id');
 
-        return $links->map(function (ProductTemplateAttribute $link) use ($selectedByAttr) {
-            $attr = ProductAttribute::where('product_attribute_id', $link->product_attribute_id)->first();
+        $valuesByAttr = ProductAttributeValue::query()
+            ->whereIn('product_attribute_id', $attrIds)
+            ->where('is_active', true)
+            ->orderBy('sort_order')
+            ->orderBy('code')
+            ->get(['product_attribute_value_id', 'product_attribute_id', 'code', 'name', 'color_hex'])
+            ->groupBy('product_attribute_id');
+
+        return $links->map(function (ProductTemplateAttribute $link) use ($attrs, $selectedByAttr, $valuesByAttr) {
+            $attr = $attrs->get($link->product_attribute_id);
             if (! $attr) {
                 return null;
             }
@@ -108,25 +146,24 @@ class ProductAttributeService
                 ->pluck('product_attribute_value_id')
                 ->map(fn ($id) => (string) $id)
                 ->all();
+            $selectedSet = array_fill_keys($selected, true);
 
-            $values = ProductAttributeValue::where('product_attribute_id', $attr->product_attribute_id)
-                ->where('is_active', true)
-                ->orderBy('sort_order')
-                ->orderBy('code')
-                ->get();
+            $values = $valuesByAttr->get($attr->product_attribute_id) ?? collect();
 
             return [
                 'product_attribute_id' => $attr->product_attribute_id,
                 'code' => $attr->code,
                 'name' => $attr->name,
                 'selected_value_ids' => $selected,
-                'values' => $values->map(function (ProductAttributeValue $v) use ($selected) {
+                'values' => $values->map(function (ProductAttributeValue $v) use ($selectedSet) {
+                    $vid = (string) $v->product_attribute_value_id;
+
                     return [
                         'product_attribute_value_id' => $v->product_attribute_value_id,
                         'code' => $v->code,
                         'name' => $v->name,
                         'color_hex' => $v->color_hex,
-                        'selected' => in_array((string) $v->product_attribute_value_id, $selected, true),
+                        'selected' => isset($selectedSet[$vid]),
                     ];
                 })->values()->all(),
             ];
@@ -147,29 +184,26 @@ class ProductAttributeService
 
             $seq = 0;
             foreach ($lines as $line) {
-                $attrId = $line['product_attribute_id'];
-                ProductAttribute::where('product_attribute_id', $attrId)->firstOrFail();
-
+                $attrId = $line['product_attribute_id'] ?? null;
+                if (! $attrId) {
+                    continue;
+                }
+                $seq++;
                 ProductTemplateAttribute::create([
                     'product_template_attribute_id' => (string) Str::uuid(),
                     'tenant_id' => $tenantId,
                     'product_template_id' => $templateId,
                     'product_attribute_id' => $attrId,
-                    'sequence' => $seq++,
+                    'sequence' => $seq,
                     'row_version' => 1,
                 ]);
-
-                foreach ($line['value_ids'] ?? [] as $valueId) {
-                    ProductAttributeValue::where('product_attribute_value_id', $valueId)
-                        ->where('product_attribute_id', $attrId)
-                        ->firstOrFail();
-
+                foreach (($line['value_ids'] ?? []) as $vid) {
                     ProductTemplateAttributeValue::create([
                         'product_template_attribute_value_id' => (string) Str::uuid(),
                         'tenant_id' => $tenantId,
                         'product_template_id' => $templateId,
                         'product_attribute_id' => $attrId,
-                        'product_attribute_value_id' => $valueId,
+                        'product_attribute_value_id' => $vid,
                         'row_version' => 1,
                     ]);
                 }
@@ -179,184 +213,26 @@ class ProductAttributeService
         });
     }
 
-    public function generateVariants(string $templateId): array
-    {
-        $template = ProductTemplate::where('product_template_id', $templateId)->firstOrFail();
-        $tenantId = TenantContext::getInstance()->getTenantId();
-        if (! $tenantId) {
-            throw new \InvalidArgumentException('بافت tenant برای تولید واحد فروش تنظیم نشده است.');
-        }
-
-        $matrix = $this->getTemplateMatrix($templateId);
-        $dims = [];
-        foreach ($matrix as $line) {
-            $selected = array_values(array_filter($line['values'] ?? [], fn ($v) => ! empty($v['selected'])));
-            if (count($selected) === 0) {
-                continue;
-            }
-            $dims[] = [
-                'attribute_id' => $line['product_attribute_id'],
-                'values' => $selected,
-            ];
-        }
-        if (count($dims) === 0) {
-            throw new \InvalidArgumentException(
-                'برای تولید خودکار واحد فروش، در ماتریس ویژگی حداقل یک ویژگی با مقدار انتخاب‌شده لازم است. '
-                .'یا از «ثبت دستی» در تب واحدهای فروش استفاده کنید.'
-            );
-        }
-
-        $combos = [[]];
-        foreach ($dims as $dim) {
-            $next = [];
-            foreach ($combos as $combo) {
-                foreach ($dim['values'] as $val) {
-                    $next[] = array_merge($combo, [[
-                        'product_attribute_id' => $dim['attribute_id'],
-                        'product_attribute_value_id' => $val['product_attribute_value_id'],
-                        'code' => $val['code'],
-                        'name' => $val['name'],
-                    ]]);
-                }
-            }
-            $combos = $next;
-        }
-
-        return DB::transaction(function () use ($template, $tenantId, $combos, $templateId) {
-            $created = 0;
-            $skipped = 0;
-            $out = [];
-            foreach ($combos as $combo) {
-                $codes = array_map(fn ($v) => preg_replace('/[^A-Za-z0-9\-_]/', '', (string) $v['code']) ?: 'X', $combo);
-                $names = array_map(fn ($v) => $v['name'], $combo);
-                $baseSku = substr(($template->code ?: 'SKU').'-'.implode('-', $codes), 0, 64);
-                $sku = $baseSku;
-
-                // اگر همین ترکیب قبلاً برای این قالب هست → رد کن
-                $existingSameCombo = ProductVariant::query()
-                    ->where('product_template_id', $templateId)
-                    ->where('sku', $sku)
-                    ->exists();
-                if ($existingSameCombo) {
-                    $skipped++;
-                    continue;
-                }
-
-                // برخورد SKU در tenant (حتی soft-deleted) → پسوند یکتا
-                if (ProductVariant::withTrashed()->where('sku', $sku)->exists()) {
-                    $sku = substr($baseSku, 0, 56).'-'.Str::lower(Str::random(6));
-                }
-
-                $variantId = (string) Str::uuid();
-                $variant = ProductVariant::create([
-                    'product_variant_id' => $variantId,
-                    'tenant_id' => $tenantId,
-                    'product_template_id' => $templateId,
-                    'sku' => $sku,
-                    'barcode' => null,
-                    'name_override' => mb_substr(implode(' / ', $names), 0, 200),
-                    'is_active' => true,
-                    'is_stockable' => (bool) ($template->is_stockable ?? true),
-                    'requires_batch' => false,
-                    'requires_serial' => false,
-                    'row_version' => 1,
-                ]);
-
-                foreach ($combo as $val) {
-                    ProductVariantAttributeValue::create([
-                        'product_variant_attribute_value_id' => (string) Str::uuid(),
-                        'tenant_id' => $tenantId,
-                        'product_variant_id' => $variant->product_variant_id,
-                        'product_attribute_id' => $val['product_attribute_id'],
-                        'product_attribute_value_id' => $val['product_attribute_value_id'],
-                        'row_version' => 1,
-                    ]);
-                }
-                $created++;
-                $out[] = [
-                    'product_variant_id' => $variant->product_variant_id,
-                    'sku' => $variant->sku,
-                    'name_override' => $variant->name_override,
-                    'is_active' => $variant->is_active,
-                ];
-            }
-
-            return [
-                'created' => $created,
-                'skipped' => $skipped,
-                'variants' => $out,
-            ];
-        });
-    }
-
     public function deleteAttribute(string $attributeId): void
     {
         $attr = ProductAttribute::where('product_attribute_id', $attributeId)->firstOrFail();
-
-        $this->purgeOrphanVariantAttributeLinks($attributeId, null);
-
-        if ($this->attributeUsedOnActiveVariant($attributeId, null)) {
-            throw new \InvalidArgumentException('این ویژگی روی واحد فروش فعال استفاده شده و قابل حذف نیست.');
-        }
-
-        DB::transaction(function () use ($attr, $attributeId) {
-            ProductTemplateAttributeValue::where('product_attribute_id', $attributeId)->get()->each(
-                fn (ProductTemplateAttributeValue $row) => $row->delete()
-            );
-            ProductTemplateAttribute::where('product_attribute_id', $attributeId)->get()->each(
-                fn (ProductTemplateAttribute $row) => $row->delete()
-            );
-
-            ProductAttributeValue::where('product_attribute_id', $attributeId)->get()->each(
-                function (ProductAttributeValue $v) {
-                    $v->delete();
-                }
-            );
-            $attr->delete();
-        });
+        $attr->delete();
     }
 
     public function restoreAttribute(string $attributeId): ProductAttribute
     {
-        $attr = ProductAttribute::onlyTrashed()
-            ->where('product_attribute_id', $attributeId)
-            ->firstOrFail();
+        $attr = ProductAttribute::onlyTrashed()->where('product_attribute_id', $attributeId)->firstOrFail();
+        $attr->restore();
+        $attr->update(['row_version' => ((int) ($attr->row_version ?? 1)) + 1]);
 
-        return DB::transaction(function () use ($attr, $attributeId) {
-            $attr->restore();
-            ProductAttributeValue::onlyTrashed()
-                ->where('product_attribute_id', $attributeId)
-                ->get()
-                ->each(fn (ProductAttributeValue $v) => $v->restore());
-
-            return $attr->fresh(['values']);
-        });
+        return $attr->fresh();
     }
 
     public function forceDeleteAttribute(string $attributeId): void
     {
-        $attr = ProductAttribute::onlyTrashed()
-            ->where('product_attribute_id', $attributeId)
-            ->firstOrFail();
-
-        $this->purgeOrphanVariantAttributeLinks($attributeId, null);
-
-        if ($this->attributeUsedOnActiveVariant($attributeId, null)) {
-            throw new \InvalidArgumentException('این ویژگی هنوز به واحد فروش فعال وصل است و حذف دائم ممکن نیست.');
-        }
-
-        DB::transaction(function () use ($attr, $attributeId) {
-            ProductTemplateAttributeValue::withTrashed()
-                ->where('product_attribute_id', $attributeId)
-                ->forceDelete();
-            ProductTemplateAttribute::withTrashed()
-                ->where('product_attribute_id', $attributeId)
-                ->forceDelete();
-            ProductAttributeValue::withTrashed()
-                ->where('product_attribute_id', $attributeId)
-                ->forceDelete();
-            $attr->forceDelete();
-        });
+        $attr = ProductAttribute::withTrashed()->where('product_attribute_id', $attributeId)->firstOrFail();
+        ProductAttributeValue::withTrashed()->where('product_attribute_id', $attributeId)->forceDelete();
+        $attr->forceDelete();
     }
 
     public function deleteAttributeValue(string $attributeId, string $valueId): void
@@ -364,77 +240,96 @@ class ProductAttributeService
         $val = ProductAttributeValue::where('product_attribute_id', $attributeId)
             ->where('product_attribute_value_id', $valueId)
             ->firstOrFail();
-
-        $this->purgeOrphanVariantAttributeLinks(null, $valueId);
-
-        if ($this->attributeUsedOnActiveVariant(null, $valueId)) {
-            throw new \InvalidArgumentException('این مقدار روی واحد فروش فعال استفاده شده و قابل حذف نیست.');
-        }
-
-        DB::transaction(function () use ($val, $valueId) {
-            ProductTemplateAttributeValue::withTrashed()
-                ->where('product_attribute_value_id', $valueId)
-                ->forceDelete();
-            $val->delete();
-        });
+        $val->delete();
     }
 
-    private function attributeUsedOnActiveVariant(?string $attributeId, ?string $valueId): bool
+    public function generateVariants(string $templateId): array
     {
-        if (! \Illuminate\Support\Facades\Schema::hasTable('product_variant_attribute_values')) {
-            return false;
-        }
-
-        $q = DB::table('product_variant_attribute_values as pvav')
-            ->join('product_variants as pv', 'pv.product_variant_id', '=', 'pvav.product_variant_id')
-            ->whereNull('pv.deleted_at');
-
-        if ($attributeId) {
-            $q->where('pvav.product_attribute_id', $attributeId);
-        }
-        if ($valueId) {
-            $q->where('pvav.product_attribute_value_id', $valueId);
-        }
-
-        return $q->exists();
-    }
-
-    private function purgeOrphanVariantAttributeLinks(?string $attributeId, ?string $valueId): void
-    {
-        if (! \Illuminate\Support\Facades\Schema::hasTable('product_variant_attribute_values')) {
-            return;
-        }
-
-        $q = DB::table('product_variant_attribute_values as pvav')
-            ->join('product_variants as pv', 'pv.product_variant_id', '=', 'pvav.product_variant_id')
-            ->whereNotNull('pv.deleted_at');
-
-        if ($attributeId) {
-            $q->where('pvav.product_attribute_id', $attributeId);
-        }
-        if ($valueId) {
-            $q->where('pvav.product_attribute_value_id', $valueId);
-        }
-
-        $ids = $q->pluck('pvav.product_variant_attribute_value_id');
-        if ($ids->isNotEmpty()) {
-            DB::table('product_variant_attribute_values')->whereIn('product_variant_attribute_value_id', $ids)->delete();
-        }
-    }
-
-    public function updateAttribute(string $attributeId, array $data): ProductAttribute
-    {
-        $attr = ProductAttribute::where('product_attribute_id', $attributeId)->firstOrFail();
-        $fill = array_intersect_key($data, array_flip(['name', 'code', 'display_type', 'sort_order', 'is_active']));
-        if (isset($fill['code']) && $fill['code'] !== $attr->code) {
-            if (ProductAttribute::where('code', $fill['code'])->where('product_attribute_id', '!=', $attributeId)->exists()) {
-                throw new \InvalidArgumentException('کد ویژگی تکراری است.');
+        $template = ProductTemplate::where('product_template_id', $templateId)->firstOrFail();
+        $matrix = $this->getTemplateMatrix($templateId);
+        $dims = [];
+        foreach ($matrix as $line) {
+            $ids = $line['selected_value_ids'] ?? [];
+            if (! $ids) {
+                continue;
             }
+            $dims[] = [
+                'product_attribute_id' => $line['product_attribute_id'],
+                'value_ids' => $ids,
+            ];
         }
-        $attr->fill($fill);
-        $attr->row_version = ((int) ($attr->row_version ?? 1)) + 1;
-        $attr->save();
+        if (! $dims) {
+            return ['created' => 0, 'skipped' => 0, 'variants' => []];
+        }
 
-        return $attr->fresh(['values']);
+        $combos = [[]];
+        foreach ($dims as $dim) {
+            $next = [];
+            foreach ($combos as $combo) {
+                foreach ($dim['value_ids'] as $vid) {
+                    $next[] = $combo + [$dim['product_attribute_id'] => $vid];
+                }
+            }
+            $combos = $next;
+        }
+
+        $created = 0;
+        $skipped = 0;
+        $variants = [];
+        $tenantId = TenantContext::getInstance()->getTenantId();
+
+        foreach ($combos as $combo) {
+            $valueIds = array_values($combo);
+            sort($valueIds);
+            $exists = ProductVariant::where('product_template_id', $templateId)
+                ->whereHas('attributeValues', function ($q) use ($valueIds) {
+                    // simplified existence check handled below via fingerprint
+                })
+                ->count();
+
+            $fingerprint = implode('|', $valueIds);
+            $already = false;
+            $existingVars = ProductVariant::where('product_template_id', $templateId)->get();
+            foreach ($existingVars as $ev) {
+                $evIds = ProductVariantAttributeValue::where('product_variant_id', $ev->product_variant_id)
+                    ->pluck('product_attribute_value_id')
+                    ->map(fn ($id) => (string) $id)
+                    ->sort()
+                    ->values()
+                    ->all();
+                if (implode('|', $evIds) === $fingerprint) {
+                    $already = true;
+                    break;
+                }
+            }
+            if ($already) {
+                $skipped++;
+                continue;
+            }
+
+            $sku = ($template->code ?? 'SKU').'-'.substr(md5($fingerprint), 0, 8);
+            $variant = ProductVariant::create([
+                'product_variant_id' => (string) Str::uuid(),
+                'tenant_id' => $tenantId,
+                'product_template_id' => $templateId,
+                'sku' => $sku,
+                'is_active' => true,
+                'row_version' => 1,
+            ]);
+            foreach ($combo as $attrId => $vid) {
+                ProductVariantAttributeValue::create([
+                    'product_variant_attribute_value_id' => (string) Str::uuid(),
+                    'tenant_id' => $tenantId,
+                    'product_variant_id' => $variant->product_variant_id,
+                    'product_attribute_id' => $attrId,
+                    'product_attribute_value_id' => $vid,
+                    'row_version' => 1,
+                ]);
+            }
+            $created++;
+            $variants[] = $variant;
+        }
+
+        return ['created' => $created, 'skipped' => $skipped, 'variants' => $variants];
     }
 }
