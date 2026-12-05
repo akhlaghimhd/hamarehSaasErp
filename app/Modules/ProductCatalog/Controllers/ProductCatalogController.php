@@ -34,21 +34,33 @@ class ProductCatalogController extends Controller
 
     public function categoriesStore(StoreProductCategoryRequest $request): JsonResponse
     {
-        $item = $this->service->createCategory($request->validated());
+        try {
+            $item = $this->service->createCategory($request->validated());
+        } catch (\InvalidArgumentException $e) {
+            return response()->json(['status' => 'error', 'message' => $e->getMessage()], 422);
+        }
 
         return response()->json(['status' => 'success', 'message' => 'دسته ایجاد شد.', 'data' => $item], 201);
     }
 
     public function categoriesUpdate(string $productCategoryId, UpdateProductCategoryRequest $request): JsonResponse
     {
-        $item = $this->service->updateCategory($productCategoryId, $request->validated());
+        try {
+            $item = $this->service->updateCategory($productCategoryId, $request->validated());
+        } catch (\InvalidArgumentException $e) {
+            return response()->json(['status' => 'error', 'message' => $e->getMessage()], 422);
+        }
 
         return response()->json(['status' => 'success', 'message' => 'دسته به‌روز شد.', 'data' => $item]);
     }
 
     public function categoriesDestroy(string $productCategoryId): JsonResponse
     {
-        $this->service->deleteCategory($productCategoryId);
+        try {
+            $this->service->deleteCategory($productCategoryId);
+        } catch (\InvalidArgumentException $e) {
+            return response()->json(['status' => 'error', 'message' => $e->getMessage()], 422);
+        }
 
         return response()->json(['status' => 'success', 'message' => 'دسته حذف شد.']);
     }
@@ -62,7 +74,11 @@ class ProductCatalogController extends Controller
 
     public function templatesStore(StoreProductTemplateRequest $request): JsonResponse
     {
-        $item = $this->service->createTemplate($request->validated());
+        try {
+            $item = $this->service->createTemplate($request->validated());
+        } catch (\InvalidArgumentException $e) {
+            return response()->json(['status' => 'error', 'message' => $e->getMessage()], 422);
+        }
 
         return response()->json(['status' => 'success', 'message' => 'قالب محصول ایجاد شد.', 'data' => $item], 201);
     }
@@ -83,14 +99,27 @@ class ProductCatalogController extends Controller
 
     public function templatesUpdate(string $productTemplateId, UpdateProductTemplateRequest $request): JsonResponse
     {
-        $item = $this->service->updateTemplate($productTemplateId, $request->validated());
+        try {
+            $item = $this->service->updateTemplate($productTemplateId, $request->validated());
+        } catch (\RuntimeException $e) {
+            if ($e->getCode() === 409) {
+                return response()->json(['status' => 'error', 'message' => $e->getMessage()], 409);
+            }
+            throw $e;
+        } catch (\InvalidArgumentException $e) {
+            return response()->json(['status' => 'error', 'message' => $e->getMessage()], 422);
+        }
 
         return response()->json(['status' => 'success', 'message' => 'قالب محصول به‌روز شد.', 'data' => $item]);
     }
 
     public function templatesDestroy(string $productTemplateId): JsonResponse
     {
-        $this->service->deleteTemplate($productTemplateId);
+        try {
+            $this->service->deleteTemplate($productTemplateId);
+        } catch (\InvalidArgumentException $e) {
+            return response()->json(['status' => 'error', 'message' => $e->getMessage()], 422);
+        }
 
         return response()->json(['status' => 'success', 'message' => 'قالب محصول حذف شد.']);
     }
@@ -111,14 +140,27 @@ class ProductCatalogController extends Controller
 
     public function variantsStore(string $productTemplateId, StoreProductVariantRequest $request): JsonResponse
     {
-        $item = $this->service->createVariant($productTemplateId, $request->validated());
+        try {
+            $item = $this->service->createVariant($productTemplateId, $request->validated());
+        } catch (\InvalidArgumentException $e) {
+            return response()->json(['status' => 'error', 'message' => $e->getMessage()], 422);
+        }
 
         return response()->json(['status' => 'success', 'message' => 'واحد فروش ایجاد شد.', 'data' => $item], 201);
     }
 
     public function variantsUpdate(string $productVariantId, UpdateProductVariantRequest $request): JsonResponse
     {
-        $item = $this->service->updateVariant($productVariantId, $request->validated());
+        try {
+            $item = $this->service->updateVariant($productVariantId, $request->validated());
+        } catch (\RuntimeException $e) {
+            if ($e->getCode() === 409) {
+                return response()->json(['status' => 'error', 'message' => $e->getMessage()], 409);
+            }
+            throw $e;
+        } catch (\InvalidArgumentException $e) {
+            return response()->json(['status' => 'error', 'message' => $e->getMessage()], 422);
+        }
 
         return response()->json(['status' => 'success', 'message' => 'واحد فروش به‌روز شد.', 'data' => $item]);
     }
@@ -322,7 +364,6 @@ class ProductCatalogController extends Controller
             ], 500);
         }
 
-        // 201 when at least one variant resource was created; 200 if all skipped (already existed).
         $status = ((int) ($result['created'] ?? 0) > 0) ? 201 : 200;
 
         return response()->json([
