@@ -18,6 +18,9 @@ use Illuminate\Support\Str;
  */
 class ProductAttributeService
 {
+    /** Hard ceiling on cartesian product size (DoS / timeout guard). */
+    private const MAX_GENERATED_COMBOS = 500;
+
     public function listAttributes(bool $withValues = true, bool $onlyTrashed = false)
     {
         $q = ProductAttribute::query();
@@ -95,12 +98,25 @@ class ProductAttributeService
             return [];
         }
 
+        $attrIds = $links->pluck('product_attribute_id')->unique()->values()->all();
+
+        $attrs = ProductAttribute::whereIn('product_attribute_id', $attrIds)
+            ->get()
+            ->keyBy('product_attribute_id');
+
         $selectedByAttr = ProductTemplateAttributeValue::where('product_template_id', $templateId)
             ->get()
             ->groupBy('product_attribute_id');
 
-        return $links->map(function (ProductTemplateAttribute $link) use ($selectedByAttr) {
-            $attr = ProductAttribute::where('product_attribute_id', $link->product_attribute_id)->first();
+        $valuesByAttr = ProductAttributeValue::whereIn('product_attribute_id', $attrIds)
+            ->where('is_active', true)
+            ->orderBy('sort_order')
+            ->orderBy('code')
+            ->get()
+            ->groupBy('product_attribute_id');
+
+        return $links->map(function (ProductTemplateAttribute $link) use ($attrs, $selectedByAttr, $valuesByAttr) {
+            $attr = $attrs->get($link->product_attribute_id);
             if (! $attr) {
                 return null;
             }
@@ -109,11 +125,7 @@ class ProductAttributeService
                 ->map(fn ($id) => (string) $id)
                 ->all();
 
-            $values = ProductAttributeValue::where('product_attribute_id', $attr->product_attribute_id)
-                ->where('is_active', true)
-                ->orderBy('sort_order')
-                ->orderBy('code')
-                ->get();
+            $values = $valuesByAttr->get($attr->product_attribute_id) ?? collect();
 
             return [
                 'product_attribute_id' => $attr->product_attribute_id,
@@ -220,6 +232,12 @@ class ProductAttributeService
                 }
             }
             $combos = $next;
+            if (count($combos) > self::MAX_GENERATED_COMBOS) {
+                throw new \InvalidArgumentException(
+                    'تعداد ترکیب‌های ماتریس بیش از '.self::MAX_GENERATED_COMBOS.' است و قابل تولید یکجا نیست. '
+                    .'مقادیر انتخاب‌شده را کاهش دهید یا واحدها را دستی بسازید.'
+                );
+            }
         }
 
         return DB::transaction(function () use ($template, $tenantId, $combos, $templateId) {
