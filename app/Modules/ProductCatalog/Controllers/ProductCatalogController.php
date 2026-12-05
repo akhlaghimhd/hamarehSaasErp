@@ -9,6 +9,7 @@ use App\Modules\ProductCatalog\Requests\StoreProductAttributeValueRequest;
 use App\Modules\ProductCatalog\Requests\StoreProductCategoryRequest;
 use App\Modules\ProductCatalog\Requests\StoreProductTemplateRequest;
 use App\Modules\ProductCatalog\Requests\StoreProductVariantRequest;
+use App\Modules\ProductCatalog\Requests\UpdateProductAttributeRequest;
 use App\Modules\ProductCatalog\Requests\UpdateProductCategoryRequest;
 use App\Modules\ProductCatalog\Requests\UpdateProductTemplateRequest;
 use App\Modules\ProductCatalog\Requests\UpdateProductVariantRequest;
@@ -161,7 +162,7 @@ class ProductCatalogController extends Controller
 
             return response()->json([
                 'status' => 'error',
-                'message' => 'بارگذاری ویژگی‌ها ناموفق بود: '.$e->getMessage(),
+                'message' => 'بارگذاری ویژگی‌ها ناموفق بود.',
             ], 500);
         }
 
@@ -201,10 +202,10 @@ class ProductCatalogController extends Controller
         ], 201);
     }
 
-    public function attributesUpdate(string $productAttributeId, Request $request): JsonResponse
+    public function attributesUpdate(string $productAttributeId, UpdateProductAttributeRequest $request): JsonResponse
     {
         try {
-            $attr = $this->attributeService->updateAttribute($productAttributeId, $request->all());
+            $attr = $this->attributeService->updateAttribute($productAttributeId, $request->validated());
         } catch (\InvalidArgumentException $e) {
             return response()->json(['status' => 'error', 'message' => $e->getMessage()], 422);
         }
@@ -282,7 +283,7 @@ class ProductCatalogController extends Controller
 
             return response()->json([
                 'status' => 'error',
-                'message' => 'بارگذاری ماتریس ویژگی ناموفق بود: '.$e->getMessage(),
+                'message' => 'بارگذاری ماتریس ویژگی ناموفق بود.',
             ], 500);
         }
 
@@ -317,7 +318,7 @@ class ProductCatalogController extends Controller
 
             return response()->json([
                 'status' => 'error',
-                'message' => 'تولید واحد فروش ناموفق بود: '.$e->getMessage(),
+                'message' => 'تولید واحد فروش ناموفق بود.',
             ], 500);
         }
 
