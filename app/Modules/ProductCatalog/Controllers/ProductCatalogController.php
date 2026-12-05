@@ -322,10 +322,13 @@ class ProductCatalogController extends Controller
             ], 500);
         }
 
+        // 201 when at least one variant resource was created; 200 if all skipped (already existed).
+        $status = ((int) ($result['created'] ?? 0) > 0) ? 201 : 200;
+
         return response()->json([
             'status' => 'success',
             'message' => 'واحدهای فروش از ماتریس تولید شدند.',
             'data' => $result,
-        ]);
+        ], $status);
     }
 }
