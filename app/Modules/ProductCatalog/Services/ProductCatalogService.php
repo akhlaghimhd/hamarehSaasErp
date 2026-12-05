@@ -80,7 +80,11 @@ class ProductCatalogService
 
     public function listTemplates(bool $onlyTrashed = false)
     {
-        $q = ProductTemplate::query()->with('category')->orderByDesc('created_at');
+        // variants_count avoids clients loading every SKU just to show a count column
+        $q = ProductTemplate::query()
+            ->with('category')
+            ->withCount(['variants as variants_count'])
+            ->orderByDesc('created_at');
         if ($onlyTrashed) {
             $q->onlyTrashed();
         }
