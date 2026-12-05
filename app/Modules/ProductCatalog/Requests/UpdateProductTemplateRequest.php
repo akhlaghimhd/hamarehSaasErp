@@ -31,6 +31,8 @@ class UpdateProductTemplateRequest extends FormRequest
             'base_uom_code' => ['nullable', 'string', 'max:20'],
             'tax_category_code' => ['nullable', 'string', 'max:50'],
             'default_fulfillment_profile' => ['nullable', 'integer', 'in:1,2,3,4,5'],
+            // Client may send current row_version; mismatch → 409 from service.
+            'row_version' => ['sometimes', 'integer', 'min:1'],
         ];
     }
 }
