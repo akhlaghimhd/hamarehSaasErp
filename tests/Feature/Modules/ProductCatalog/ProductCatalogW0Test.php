@@ -183,6 +183,52 @@ class ProductCatalogW0Test extends TestCase
     }
 
     #[Test]
+    public function create_template_persists_service_and_fulfillment_flags(): void
+    {
+        $tpl = $this->withHeaders($this->authHeaders($this->tokenA, $this->tenantA->tenant_id))
+            ->postJson('/api/v1/product-catalog/templates', [
+                'code' => 'SVC-01',
+                'name' => 'خدمت مشاوره',
+                'is_service' => true,
+                'is_stockable' => false,
+                'is_purchasable' => false,
+                'is_sellable' => true,
+                'is_subscription' => false,
+                'is_digital' => false,
+                'is_license' => false,
+                'is_bundle' => false,
+                'is_manufacturable' => false,
+                'default_fulfillment_profile' => 2,
+                'lifecycle_status' => 2,
+                'create_default_variant' => true,
+                'default_sku' => 'SVC-01-01',
+            ]);
+
+        $tpl->assertStatus(201);
+        $templateId = $tpl->json('data.product_template_id');
+        $this->assertNotEmpty($templateId);
+
+        $this->assertDatabaseHas('product_templates', [
+            'product_template_id' => $templateId,
+            'tenant_id' => $this->tenantA->tenant_id,
+            'code' => 'SVC-01',
+            'is_service' => true,
+            'is_stockable' => false,
+            'is_purchasable' => false,
+            'is_sellable' => true,
+            'default_fulfillment_profile' => 2,
+        ]);
+
+        $show = $this->withHeaders($this->authHeaders($this->tokenA, $this->tenantA->tenant_id))
+            ->getJson('/api/v1/product-catalog/templates/'.$templateId);
+
+        $show->assertStatus(200);
+        $show->assertJsonPath('data.is_service', true);
+        $show->assertJsonPath('data.is_stockable', false);
+        $show->assertJsonPath('data.default_fulfillment_profile', 2);
+    }
+
+    #[Test]
     public function tenant_a_cannot_see_template_of_tenant_b(): void
     {
         $templateBId = (string) Str::uuid();
