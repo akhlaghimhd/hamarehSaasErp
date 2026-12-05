@@ -8,8 +8,8 @@ return [
     |--------------------------------------------------------------------------
     |
     | SPA (Next.js) on localhost:3000 talks to API on localhost:8000.
-    | Preflight OPTIONS may succeed while the real response lacks ACAO if
-    | origins / headers are not explicit — keep this tight for local + prod.
+    | Prefer same-origin proxy on the Front (NEXT_PUBLIC_API_BASE_URL=/api/v1)
+    | so browsers skip preflight entirely. max_age still helps when origin differs.
     |
     */
 
@@ -38,7 +38,8 @@ return [
 
     'exposed_headers' => [],
 
-    'max_age' => 0,
+    // Browser may cache successful OPTIONS for this many seconds (was 0 = every call preflights).
+    'max_age' => 86400,
 
     // Bearer token SPA — no cookie credentials required for API calls
     'supports_credentials' => false,
