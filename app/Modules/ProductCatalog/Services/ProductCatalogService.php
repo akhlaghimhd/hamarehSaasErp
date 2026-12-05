@@ -110,14 +110,14 @@ class ProductCatalogService
             if (ProductTemplate::where('code', $data['code'])->exists()) {
                 throw new \InvalidArgumentException('کد قالب تکراری است.');
             }
-            $template = ProductTemplate::create([
+
+            $payload = [
                 'product_template_id' => (string) Str::uuid(),
                 'tenant_id' => $tenantId,
                 'product_category_id' => $data['product_category_id'] ?? null,
                 'code' => $data['code'],
                 'name' => $data['name'],
                 'description' => $data['description'] ?? null,
-                'product_kind' => $data['product_kind'] ?? 'physical',
                 'base_uom_code' => $data['base_uom_code'] ?? 'EA',
                 'is_stockable' => array_key_exists('is_stockable', $data) ? (bool) $data['is_stockable'] : true,
                 'is_purchasable' => array_key_exists('is_purchasable', $data) ? (bool) $data['is_purchasable'] : true,
@@ -125,7 +125,26 @@ class ProductCatalogService
                 'lifecycle_status' => $data['lifecycle_status'] ?? 1,
                 'is_active' => array_key_exists('is_active', $data) ? (bool) $data['is_active'] : true,
                 'row_version' => 1,
-            ]);
+            ];
+
+            // Same optional type/capability flags as updateTemplate (Request already validates them).
+            foreach ([
+                'is_manufacturable',
+                'is_service',
+                'is_digital',
+                'is_license',
+                'is_subscription',
+                'is_bundle',
+                'tax_category_code',
+                'default_fulfillment_profile',
+            ] as $optional) {
+                if (array_key_exists($optional, $data)) {
+                    $payload[$optional] = $data[$optional];
+                }
+            }
+
+            $template = ProductTemplate::create($payload);
+
             if ($data['create_default_variant'] ?? true) {
                 $this->createVariantInternal($template, [
                     'sku' => $data['default_sku'] ?? $data['code'],
@@ -167,7 +186,6 @@ class ProductCatalogService
             'is_bundle',
             'tax_category_code',
             'default_fulfillment_profile',
-            'product_kind',
             'is_active',
         ] as $optional) {
             if (array_key_exists($optional, $data)) {
