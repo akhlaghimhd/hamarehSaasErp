@@ -21,6 +21,13 @@ class ProductVariantImageService
         'image/gif',
     ];
 
+    private const MIME_TO_EXT = [
+        'image/jpeg' => 'jpg',
+        'image/png' => 'png',
+        'image/webp' => 'webp',
+        'image/gif' => 'gif',
+    ];
+
     public function listForVariant(string $variantId)
     {
         ProductVariant::where('product_variant_id', $variantId)->firstOrFail();
@@ -38,19 +45,21 @@ class ProductVariantImageService
         ProductVariant::where('product_variant_id', $variantId)->firstOrFail();
         $tenantId = TenantContext::getInstance()->getTenantId();
 
-        if (! in_array($file->getMimeType(), self::ALLOWED_MIME, true)) {
+        $mime = $file->getMimeType() ?: '';
+        if (! in_array($mime, self::ALLOWED_MIME, true)) {
             throw new \InvalidArgumentException('فرمت تصویر مجاز نیست. jpeg، png، webp یا gif.');
         }
         if ($file->getSize() > self::MAX_BYTES) {
             throw new \InvalidArgumentException('حجم تصویر حداکثر ۵ مگابایت است.');
         }
 
+        // Extension from detected MIME only — never from client original name (blocks .php polyglot).
+        $ext = self::MIME_TO_EXT[$mime] ?? 'bin';
         $dir = "product-catalog/{$tenantId}/variants/{$variantId}";
-        $ext = strtolower($file->getClientOriginalExtension() ?: 'jpg');
         $name = (string) Str::uuid().'.'.$ext;
         $path = $file->storeAs($dir, $name, 'public');
 
-        return DB::transaction(function () use ($tenantId, $variantId, $path, $file) {
+        return DB::transaction(function () use ($tenantId, $variantId, $path, $file, $mime) {
             $count = ProductVariantImage::where('product_variant_id', $variantId)->count();
             $isPrimary = $count === 0;
 
@@ -60,7 +69,7 @@ class ProductVariantImageService
                 'product_variant_id' => $variantId,
                 'storage_path' => $path,
                 'original_name' => $file->getClientOriginalName(),
-                'mime_type' => $file->getMimeType(),
+                'mime_type' => $mime,
                 'size_bytes' => (int) $file->getSize(),
                 'sort_order' => $count,
                 'is_primary' => $isPrimary,
@@ -141,6 +150,7 @@ class ProductVariantImageService
         if (! $image) {
             return;
         }
+        // Store path-relative URL via disk helper; domain/CDN can change without DB rewrite.
         $url = Storage::disk('public')->url($image->storage_path);
         $variant = ProductVariant::where('product_variant_id', $variantId)->first();
         if ($variant) {
