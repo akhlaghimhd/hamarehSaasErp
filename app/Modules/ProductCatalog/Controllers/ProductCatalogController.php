@@ -70,6 +70,13 @@ class ProductCatalogController extends Controller
     {
         $item = $this->service->getTemplate($productTemplateId);
 
+        if ($item === null) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'قالب محصول یافت نشد.',
+            ], 404);
+        }
+
         return response()->json(['status' => 'success', 'data' => $item]);
     }
 
