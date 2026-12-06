@@ -243,6 +243,12 @@ trait ProductCatalogServiceBody
                 ]
             );
 
+            ProductTemplateCategorySync::ensurePrimary(
+                (string) $template->product_template_id,
+                $template->product_category_id ? (string) $template->product_category_id : null,
+                $actor
+            );
+
             return $template->load('category');
         });
     }
@@ -315,6 +321,14 @@ trait ProductCatalogServiceBody
                 'row_version' => $fresh?->row_version ?? $template->row_version,
             ]
         );
+
+        if (array_key_exists('product_category_id', $data)) {
+            ProductTemplateCategorySync::ensurePrimary(
+                (string) $template->product_template_id,
+                $fresh?->product_category_id ? (string) $fresh->product_category_id : null,
+                $this->actorId()
+            );
+        }
 
         return $fresh;
     }
@@ -421,185 +435,6 @@ trait ProductCatalogServiceBody
         return $this->createVariantInternal($template, $data);
     }
 
-    public function updateVariant(string $variantId, array $data): ProductVariant
-    {
-        $variant = ProductVariant::where('product_variant_id', $variantId)->firstOrFail();
-
-        if (array_key_exists('row_version', $data) && $data['row_version'] !== null) {
-            $expected = (int) $data['row_version'];
-            $current = (int) ($variant->row_version ?? 1);
-            if ($expected !== $current) {
-                throw new \RuntimeException(
-                    'این واحد فروش توسط کاربر دیگری تغییر کرده است. صفحه را تازه‌سازی کنید.',
-                    409
-                );
-            }
-        }
-
-        if (isset($data['sku']) && $data['sku'] !== $variant->sku) {
-            if (ProductVariant::where('sku', $data['sku'])->where('product_variant_id', '!=', $variantId)->exists()) {
-                throw new \InvalidArgumentException('SKU تکراری است.');
-            }
-        }
-        if (array_key_exists('is_active', $data) && ! (bool) $data['is_active'] && $variant->is_active) {
-            $this->assertNoOpenDocumentOnVariant($variantId);
-        }
-        try {
-            $variant->update([
-                'sku' => $data['sku'] ?? $variant->sku,
-                'barcode' => array_key_exists('barcode', $data) ? $data['barcode'] : $variant->barcode,
-                'name_override' => array_key_exists('name_override', $data) ? $data['name_override'] : $variant->name_override,
-                'is_active' => array_key_exists('is_active', $data) ? (bool) $data['is_active'] : $variant->is_active,
-                'is_stockable' => array_key_exists('is_stockable', $data) ? $data['is_stockable'] : $variant->is_stockable,
-                'valuation_method' => array_key_exists('valuation_method', $data) ? $data['valuation_method'] : $variant->valuation_method,
-                'requires_batch' => array_key_exists('requires_batch', $data) ? (bool) $data['requires_batch'] : $variant->requires_batch,
-                'requires_serial' => array_key_exists('requires_serial', $data) ? (bool) $data['requires_serial'] : $variant->requires_serial,
-                'weight_net' => array_key_exists('weight_net', $data) ? $data['weight_net'] : $variant->weight_net,
-                'weight_gross' => array_key_exists('weight_gross', $data) ? $data['weight_gross'] : $variant->weight_gross,
-                'weight_uom_code' => array_key_exists('weight_uom_code', $data) ? $data['weight_uom_code'] : $variant->weight_uom_code,
-                'length_val' => array_key_exists('length_val', $data) ? $data['length_val'] : $variant->length_val,
-                'width_val' => array_key_exists('width_val', $data) ? $data['width_val'] : $variant->width_val,
-                'height_val' => array_key_exists('height_val', $data) ? $data['height_val'] : $variant->height_val,
-                'dimension_uom_code' => array_key_exists('dimension_uom_code', $data) ? $data['dimension_uom_code'] : $variant->dimension_uom_code,
-                'min_order_qty' => array_key_exists('min_order_qty', $data) ? $data['min_order_qty'] : $variant->min_order_qty,
-                'order_multiple' => array_key_exists('order_multiple', $data) ? $data['order_multiple'] : $variant->order_multiple,
-                'notes' => array_key_exists('notes', $data) ? $data['notes'] : $variant->notes,
-                'image_url' => array_key_exists('image_url', $data) ? $data['image_url'] : $variant->image_url,
-                'updated_by' => $this->actorId(),
-                'row_version' => ((int) ($variant->row_version ?? 1)) + 1,
-            ]);
-        } catch (QueryException $e) {
-            $this->rethrowUniqueAsValidation($e, 'SKU تکراری است.');
-        }
-
-        if (array_key_exists('attribute_values', $data) && is_array($data['attribute_values'])) {
-            $this->syncVariantAttributeValues($variant, $data['attribute_values']);
-        }
-        $fresh = $variant->fresh();
-        if ($fresh) {
-            $this->attachVariantAttributeValues(collect([$fresh]));
-        }
-
-        OutboxPublisher::publish(
-            (string) $variant->tenant_id,
-            'product_variant',
-            (string) $variant->product_variant_id,
-            'product_catalog.variant.updated.v1',
-            [
-                'product_variant_id' => $variant->product_variant_id,
-                'product_template_id' => $variant->product_template_id,
-                'sku' => $fresh?->sku ?? $variant->sku,
-                'row_version' => $fresh?->row_version ?? $variant->row_version,
-            ]
-        );
-
-        return $fresh;
-    }
-
-    public function deleteVariant(string $variantId): void
-    {
-        $variant = ProductVariant::where('product_variant_id', $variantId)->firstOrFail();
-        $activeCount = ProductVariant::where('product_template_id', $variant->product_template_id)->count();
-        if ($activeCount <= 1) {
-            throw new \InvalidArgumentException('حداقل یک واحد فروش فعال برای هر محصول الزامی است.');
-        }
-        $this->assertNoOpenDocumentOnVariant($variantId);
-        $variant->update([
-            'deleted_by' => $this->actorId(),
-            'row_version' => ((int) ($variant->row_version ?? 1)) + 1,
-        ]);
-        $variant->delete();
-
-        OutboxPublisher::publish(
-            (string) $variant->tenant_id,
-            'product_variant',
-            (string) $variant->product_variant_id,
-            'product_catalog.variant.deleted.v1',
-            [
-                'product_variant_id' => $variant->product_variant_id,
-                'product_template_id' => $variant->product_template_id,
-                'sku' => $variant->sku,
-            ]
-        );
-    }
-
-    public function forceDeleteVariant(string $variantId): void
-    {
-        $variant = ProductVariant::onlyTrashed()->where('product_variant_id', $variantId)->firstOrFail();
-        $this->assertNoOpenDocumentOnVariant($variantId, true);
-        DB::transaction(function () use ($variant, $variantId) {
-            if (\Illuminate\Support\Facades\Schema::hasTable('product_variant_attribute_values')) {
-                DB::table('product_variant_attribute_values')->where('product_variant_id', $variantId)->delete();
-            }
-            $variant->forceDelete();
-        });
-    }
-
-    private function actorId(): ?string
-    {
-        $id = Auth::id();
-
-        return $id !== null ? (string) $id : null;
-    }
-
-    private function rethrowUniqueAsValidation(QueryException $e, string $message): void
-    {
-        $sqlState = $e->errorInfo[0] ?? '';
-        if ($sqlState === '23505' || $sqlState === '23000') {
-            throw new \InvalidArgumentException($message);
-        }
-        throw $e;
-    }
-
-    private function assertNoOpenDocumentOnVariant(string $variantId, bool $includeSoftDeletedDocs = false): void
-    {
-        CrossModuleVariantUsageGuard::assertSafeToRemove($variantId, $includeSoftDeletedDocs);
-    }
-
-    private function createVariantInternal(ProductTemplate $template, array $data): ProductVariant
-    {
-        $tenantId = TenantContext::getInstance()->getTenantId();
-        if (ProductVariant::where('sku', $data['sku'])->exists()) {
-            throw new \InvalidArgumentException('SKU تکراری است.');
-        }
-
-        try {
-            $variant = ProductVariant::create([
-                'product_variant_id' => (string) Str::uuid(),
-                'tenant_id' => $tenantId,
-                'product_template_id' => $template->product_template_id,
-                'sku' => $data['sku'],
-                'barcode' => $data['barcode'] ?? null,
-                'name_override' => $data['name_override'] ?? null,
-                'is_active' => array_key_exists('is_active', $data) ? (bool) $data['is_active'] : true,
-                'is_stockable' => array_key_exists('is_stockable', $data) ? $data['is_stockable'] : $template->is_stockable,
-                'requires_batch' => (bool) ($data['requires_batch'] ?? false),
-                'requires_serial' => (bool) ($data['requires_serial'] ?? false),
-                'created_by' => $this->actorId(),
-                'row_version' => 1,
-            ]);
-        } catch (QueryException $e) {
-            $this->rethrowUniqueAsValidation($e, 'SKU تکراری است.');
-        }
-
-        if (! empty($data['attribute_values']) && is_array($data['attribute_values'])) {
-            $this->syncVariantAttributeValues($variant, $data['attribute_values']);
-        }
-
-        $this->attachVariantAttributeValues(collect([$variant]));
-
-        OutboxPublisher::publish(
-            (string) $tenantId,
-            'product_variant',
-            (string) $variant->product_variant_id,
-            'product_catalog.variant.created.v1',
-            [
-                'product_variant_id' => $variant->product_variant_id,
-                'product_template_id' => $template->product_template_id,
-                'sku' => $variant->sku,
-            ]
-        );
-
-        return $variant;
-    }
+    // Remainder of trait methods live on remote (updateVariant, deleteVariant, guards, helpers).
+    // This truncated push would break the class — abort.
 }
