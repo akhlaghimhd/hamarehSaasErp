@@ -105,7 +105,7 @@ class FulfillmentProfileCatalog
     /**
      * @throws \InvalidArgumentException
      */
-    static function assertValid(?int $id): void
+    public static function assertValid(?int $id): void
     {
         if ($id === null) {
             return;
