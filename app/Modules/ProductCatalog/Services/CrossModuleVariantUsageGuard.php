@@ -8,12 +8,19 @@ use Illuminate\Support\Facades\Schema;
 /**
  * Block soft/hard delete of variants (and cascading template delete)
  * when referenced by downstream modules (PC-DEBT-H01).
- *
- * Each check is table-presence safe (Schema::hasTable) so modules
- * not yet migrated do not break ProductCatalog.
  */
 class CrossModuleVariantUsageGuard
 {
+    /**
+     * Alias used by some callers/tests.
+     *
+     * @throws \InvalidArgumentException
+     */
+    public static function assertDeletable(string $variantId, bool $includeSoftDeletedDocs = false): void
+    {
+        self::assertSafeToRemove($variantId, $includeSoftDeletedDocs);
+    }
+
     /**
      * @throws \InvalidArgumentException
      */
@@ -44,7 +51,6 @@ class CrossModuleVariantUsageGuard
                 $q->whereNull('so.deleted_at');
             }
             if (Schema::hasColumn('sales_orders', 'status')) {
-                // 1–3 treated as open/in-progress (existing ProductCatalog convention).
                 $q->whereIn('so.status', [1, 2, 3]);
             }
 
@@ -56,7 +62,6 @@ class CrossModuleVariantUsageGuard
         } catch (\InvalidArgumentException $e) {
             throw $e;
         } catch (\Throwable) {
-            // Missing columns / schema drift — do not block catalog ops.
         }
     }
 
@@ -98,7 +103,6 @@ class CrossModuleVariantUsageGuard
 
     private static function assertNoPricingItems(string $variantId): void
     {
-        // Common W0 pricing table names — presence-checked.
         foreach (['pricing_items', 'price_list_items', 'product_prices'] as $table) {
             if (! Schema::hasTable($table)) {
                 continue;
@@ -131,7 +135,6 @@ class CrossModuleVariantUsageGuard
 
         try {
             $q = DB::table('mfg_bom_items');
-            // Support either product_variant_id or component_product_variant_id naming.
             if (Schema::hasColumn('mfg_bom_items', 'product_variant_id')) {
                 $q->where('product_variant_id', $variantId);
             } elseif (Schema::hasColumn('mfg_bom_items', 'component_product_variant_id')) {

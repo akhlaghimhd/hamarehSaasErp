@@ -15,6 +15,36 @@ class ProductOfferingMetadataPolicy
     private const DELIVERY_CHANNELS = ['download', 'stream', 'email', 'api'];
 
     /**
+     * Apply safe defaults before assert (does not override explicit values).
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    public static function applyDefaults(array $data): array
+    {
+        $isDig = (bool) ($data['is_digital'] ?? false);
+        $isLic = (bool) ($data['is_license'] ?? false);
+        $isSub = (bool) ($data['is_subscription'] ?? false);
+
+        if ($isDig && empty($data['digital_delivery_channel'])) {
+            $data['digital_delivery_channel'] = 'download';
+        }
+        if ($isLic && empty($data['license_class'])) {
+            $data['license_class'] = 'perpetual';
+        }
+        if ($isSub) {
+            if (empty($data['subscription_interval_unit'])) {
+                $data['subscription_interval_unit'] = 'month';
+            }
+            if (empty($data['subscription_interval_count'])) {
+                $data['subscription_interval_count'] = 1;
+            }
+        }
+
+        return $data;
+    }
+
+    /**
      * @param  array<string, mixed>  $data
      * @throws \InvalidArgumentException
      */
