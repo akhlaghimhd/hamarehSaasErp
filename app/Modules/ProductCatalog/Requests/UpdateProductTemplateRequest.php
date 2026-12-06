@@ -2,6 +2,7 @@
 
 namespace App\Modules\ProductCatalog\Requests;
 
+use App\Modules\ProductCatalog\Services\ProductTaxCategoryCatalog;
 use App\Modules\ProductCatalog\Services\ProductUomCatalog;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -31,7 +32,7 @@ class UpdateProductTemplateRequest extends FormRequest
             'is_bundle' => ['nullable', 'boolean'],
             'lifecycle_status' => ['nullable', 'integer', 'in:1,2,3,4'],
             'base_uom_code' => ['nullable', 'string', 'max:20', Rule::in(ProductUomCatalog::codes())],
-            'tax_category_code' => ['nullable', 'string', 'max:50'],
+            'tax_category_code' => ['nullable', 'string', 'max:50', Rule::in(ProductTaxCategoryCatalog::codes())],
             'default_fulfillment_profile' => ['nullable', 'integer', 'in:1,2,3,4,5'],
             'is_active' => ['nullable', 'boolean'],
             'row_version' => ['nullable', 'integer'],
