@@ -91,7 +91,7 @@ class ProductCatalogManufacturableBomD05Test extends TestCase
         }
 
         $headers = [
-            'Authorization' => 'Bearer '.$$this->token,
+            'Authorization' => 'Bearer '.$this->token,
             'X-Tenant-ID' => $this->tenant->tenant_id,
             'Accept' => 'application/json',
         ];
