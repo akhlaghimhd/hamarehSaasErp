@@ -24,6 +24,8 @@ class StoreProductTemplateRequest extends FormRequest
             'brand_name' => ['nullable', 'string', 'max:120'],
             'manufacturer_name' => ['nullable', 'string', 'max:120'],
             'mpn' => ['nullable', 'string', 'max:80'],
+            'external_ref_system' => ['nullable', 'string', 'max:40'],
+            'external_ref_key' => ['nullable', 'string', 'max:120'],
             'is_stockable' => ['nullable', 'boolean'],
             'is_sellable' => ['nullable', 'boolean'],
             'is_purchasable' => ['nullable', 'boolean'],

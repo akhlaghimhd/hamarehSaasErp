@@ -3,6 +3,7 @@
 use App\Modules\ProductCatalog\Controllers\ProductCatalogController;
 use App\Modules\ProductCatalog\Controllers\ProductBundleController;
 use App\Modules\ProductCatalog\Controllers\ProductCatalogExportController;
+use App\Modules\ProductCatalog\Controllers\ProductCatalogGenerateController;
 use App\Modules\ProductCatalog\Controllers\ProductCatalogUomController;
 use App\Modules\ProductCatalog\Controllers\ProductVariantImageController;
 use Illuminate\Support\Facades\Route;
@@ -80,7 +81,7 @@ Route::middleware(['auth:sanctum', 'tenant.context', 'load.scopes'])->group(func
         ->middleware('permission:product-catalog.template.view');
     Route::put('templates/{productTemplateId}/attribute-matrix', [ProductCatalogController::class, 'templateMatrixUpdate'])
         ->middleware('permission:product-catalog.template.update');
-    Route::post('templates/{productTemplateId}/generate-variants', [ProductCatalogController::class, 'generateVariants'])
+    Route::post('templates/{productTemplateId}/generate-variants', [ProductCatalogGenerateController::class, 'generate'])
         ->middleware('permission:product-catalog.variant.create');
     Route::get('templates/{productTemplateId}/combo-exclusions', [ProductCatalogController::class, 'comboExclusionsIndex'])
         ->middleware('permission:product-catalog.template.view');

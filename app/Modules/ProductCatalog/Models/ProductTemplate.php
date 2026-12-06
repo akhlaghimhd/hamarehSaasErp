@@ -35,6 +35,8 @@ class ProductTemplate extends Model
         'brand_name',
         'manufacturer_name',
         'mpn',
+        'external_ref_system',
+        'external_ref_key',
         'is_stockable',
         'is_sellable',
         'is_purchasable',
