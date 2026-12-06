@@ -11,6 +11,9 @@ use Illuminate\Support\Facades\Route;
 
 Route::middleware(['auth:sanctum', 'tenant.context', 'load.scopes'])->group(function () {
 
+    Route::get('fulfillment-profiles', [ProductCatalogController::class, 'fulfillmentProfilesIndex'])
+        ->middleware('permission:product-catalog.template.view');
+
     Route::get('categories', [ProductCatalogController::class, 'categoriesIndex'])
         ->middleware('permission:product-catalog.category.view');
     Route::post('categories', [ProductCatalogController::class, 'categoriesStore'])
