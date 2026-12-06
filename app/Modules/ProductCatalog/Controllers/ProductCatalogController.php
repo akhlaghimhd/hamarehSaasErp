@@ -227,6 +227,28 @@ class ProductCatalogController extends Controller
         return response()->json(['status' => 'success', 'message' => 'قالب محصول حذف شد.']);
     }
 
+    public function templatesRestore(string $productTemplateId): JsonResponse
+    {
+        try {
+            $item = $this->service->restoreTemplate($productTemplateId);
+        } catch (\InvalidArgumentException $e) {
+            return response()->json(['status' => 'error', 'message' => $e->getMessage()], 422);
+        }
+
+        return response()->json(['status' => 'success', 'message' => 'قالب محصول بازیابی شد.', 'data' => $item]);
+    }
+
+    public function templatesForceDestroy(string $productTemplateId): JsonResponse
+    {
+        try {
+            $this->service->forceDeleteTemplate($productTemplateId);
+        } catch (\InvalidArgumentException $e) {
+            return response()->json(['status' => 'error', 'message' => $e->getMessage()], 422);
+        }
+
+        return response()->json(['status' => 'success', 'message' => 'قالب محصول برای همیشه حذف شد.']);
+    }
+
     public function variantsIndex(Request $request): JsonResponse
     {
         $templateId = $request->query('product_template_id');
