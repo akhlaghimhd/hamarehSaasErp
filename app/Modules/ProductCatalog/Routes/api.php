@@ -2,15 +2,18 @@
 
 use App\Modules\ProductCatalog\Controllers\ProductCatalogController;
 use App\Modules\ProductCatalog\Controllers\ProductBundleController;
+use App\Modules\ProductCatalog\Controllers\ProductCatalogApprovalController;
 use App\Modules\ProductCatalog\Controllers\ProductCatalogAuditController;
 use App\Modules\ProductCatalog\Controllers\ProductCatalogExportController;
 use App\Modules\ProductCatalog\Controllers\ProductCatalogGenerateController;
 use App\Modules\ProductCatalog\Controllers\ProductCatalogImportController;
 use App\Modules\ProductCatalog\Controllers\ProductCatalogKindController;
+use App\Modules\ProductCatalog\Controllers\ProductCatalogMediaController;
 use App\Modules\ProductCatalog\Controllers\ProductCatalogOfferingController;
 use App\Modules\ProductCatalog\Controllers\ProductCatalogPlanningController;
 use App\Modules\ProductCatalog\Controllers\ProductCatalogSpecController;
 use App\Modules\ProductCatalog\Controllers\ProductCatalogTagController;
+use App\Modules\ProductCatalog\Controllers\ProductCatalogTranslationController;
 use App\Modules\ProductCatalog\Controllers\ProductCatalogUomController;
 use App\Modules\ProductCatalog\Controllers\ProductCatalogValuationController;
 use App\Modules\ProductCatalog\Controllers\ProductVariantImageController;
@@ -39,6 +42,12 @@ Route::middleware(['auth:sanctum', 'tenant.context', 'load.scopes'])->group(func
         ->middleware('permission:product-catalog.template.view');
 
     Route::get('planning-strategies', [ProductCatalogPlanningController::class, 'strategies'])
+        ->middleware('permission:product-catalog.template.view');
+
+    Route::get('media-catalog', [ProductCatalogMediaController::class, 'catalog'])
+        ->middleware('permission:product-catalog.template.view');
+
+    Route::get('approval-statuses', [ProductCatalogApprovalController::class, 'statuses'])
         ->middleware('permission:product-catalog.template.view');
 
     Route::get('change-logs', [ProductCatalogAuditController::class, 'index'])
@@ -84,6 +93,18 @@ Route::middleware(['auth:sanctum', 'tenant.context', 'load.scopes'])->group(func
     Route::get('templates/{productTemplateId}/specs', [ProductCatalogSpecController::class, 'index'])
         ->middleware('permission:product-catalog.template.view');
     Route::put('templates/{productTemplateId}/specs', [ProductCatalogSpecController::class, 'sync'])
+        ->middleware('permission:product-catalog.template.update');
+
+    Route::get('templates/{productTemplateId}/translations', [ProductCatalogTranslationController::class, 'index'])
+        ->middleware('permission:product-catalog.template.view');
+    Route::put('templates/{productTemplateId}/translations', [ProductCatalogTranslationController::class, 'sync'])
+        ->middleware('permission:product-catalog.template.update');
+
+    Route::post('templates/{productTemplateId}/request-approval', [ProductCatalogApprovalController::class, 'requestApproval'])
+        ->middleware('permission:product-catalog.template.update');
+    Route::post('templates/{productTemplateId}/approve', [ProductCatalogApprovalController::class, 'approve'])
+        ->middleware('permission:product-catalog.template.update');
+    Route::post('templates/{productTemplateId}/reject', [ProductCatalogApprovalController::class, 'reject'])
         ->middleware('permission:product-catalog.template.update');
 
     Route::get('variants', [ProductCatalogController::class, 'variantsIndex'])
