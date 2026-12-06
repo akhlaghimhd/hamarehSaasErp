@@ -210,6 +210,9 @@ trait ProductCatalogServiceBody
                 'is_bundle',
                 'tax_category_code',
                 'default_fulfillment_profile',
+                'brand_name',
+                'manufacturer_name',
+                'mpn',
             ] as $optional) {
                 if (array_key_exists($optional, $data)) {
                     $payload[$optional] = $data[$optional];
@@ -296,6 +299,9 @@ trait ProductCatalogServiceBody
             'tax_category_code',
             'default_fulfillment_profile',
             'is_active',
+            'brand_name',
+            'manufacturer_name',
+            'mpn',
         ] as $optional) {
             if (array_key_exists($optional, $data)) {
                 $fill[$optional] = $data[$optional];
