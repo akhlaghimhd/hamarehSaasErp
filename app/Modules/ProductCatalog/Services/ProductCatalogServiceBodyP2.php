@@ -52,11 +52,20 @@ trait ProductCatalogServiceBodyP2
                 'mpn',
                 'external_ref_system',
                 'external_ref_key',
+                'sales_uom_code',
+                'purchase_uom_code',
+                'stock_uom_code',
             ] as $optional) {
                 if (array_key_exists($optional, $data)) {
                     $payload[$optional] = $data[$optional];
                 }
             }
+
+            // Default multi-UOM to base when omitted
+            $base = $payload['base_uom_code'] ?? 'EA';
+            $payload['sales_uom_code'] = $payload['sales_uom_code'] ?? $base;
+            $payload['purchase_uom_code'] = $payload['purchase_uom_code'] ?? $base;
+            $payload['stock_uom_code'] = $payload['stock_uom_code'] ?? $base;
 
             try {
                 $template = ProductTemplate::create($payload);

@@ -19,7 +19,7 @@ class StoreProductVariantRequest extends FormRequest
             'name_override' => ['nullable', 'string', 'max:200'],
             'is_active' => ['nullable', 'boolean'],
             'is_stockable' => ['nullable', 'boolean'],
-            'valuation_method' => ['nullable', 'integer', 'in:1,2,3'],
+            'valuation_method' => ['nullable', 'integer', 'in:1,2,3,4'],
             'requires_batch' => ['nullable', 'boolean'],
             'requires_serial' => ['nullable', 'boolean'],
             'weight_net' => ['nullable', 'numeric'],

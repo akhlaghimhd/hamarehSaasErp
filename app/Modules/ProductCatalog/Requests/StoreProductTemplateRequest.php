@@ -16,6 +16,8 @@ class StoreProductTemplateRequest extends FormRequest
 
     public function rules(): array
     {
+        $uom = Rule::in(ProductUomCatalog::codes());
+
         return [
             'code' => ['required', 'string', 'max:50'],
             'name' => ['required', 'string', 'max:200'],
@@ -36,7 +38,10 @@ class StoreProductTemplateRequest extends FormRequest
             'is_subscription' => ['nullable', 'boolean'],
             'is_bundle' => ['nullable', 'boolean'],
             'lifecycle_status' => ['nullable', 'integer', 'in:1,2,3,4'],
-            'base_uom_code' => ['nullable', 'string', 'max:20', Rule::in(ProductUomCatalog::codes())],
+            'base_uom_code' => ['nullable', 'string', 'max:20', $uom],
+            'sales_uom_code' => ['nullable', 'string', 'max:20', $uom],
+            'purchase_uom_code' => ['nullable', 'string', 'max:20', $uom],
+            'stock_uom_code' => ['nullable', 'string', 'max:20', $uom],
             'tax_category_code' => ['nullable', 'string', 'max:50', Rule::in(ProductTaxCategoryCatalog::codes())],
             'default_fulfillment_profile' => ['nullable', 'integer', 'in:1,2,3,4,5'],
             'create_default_variant' => ['nullable', 'boolean'],

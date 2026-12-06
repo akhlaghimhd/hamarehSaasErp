@@ -4,6 +4,7 @@ use App\Modules\ProductCatalog\Controllers\ProductCatalogController;
 use App\Modules\ProductCatalog\Controllers\ProductBundleController;
 use App\Modules\ProductCatalog\Controllers\ProductCatalogExportController;
 use App\Modules\ProductCatalog\Controllers\ProductCatalogGenerateController;
+use App\Modules\ProductCatalog\Controllers\ProductCatalogImportController;
 use App\Modules\ProductCatalog\Controllers\ProductCatalogUomController;
 use App\Modules\ProductCatalog\Controllers\ProductVariantImageController;
 use Illuminate\Support\Facades\Route;
@@ -21,6 +22,9 @@ Route::middleware(['auth:sanctum', 'tenant.context', 'load.scopes'])->group(func
     Route::get('tax-categories', [ProductCatalogController::class, 'taxCategoriesIndex'])
         ->middleware('permission:product-catalog.template.view');
 
+    Route::get('valuation-methods', [ProductCatalogController::class, 'valuationMethodsIndex'])
+        ->middleware('permission:product-catalog.template.view');
+
     Route::get('categories', [ProductCatalogController::class, 'categoriesIndex'])
         ->middleware('permission:product-catalog.category.view');
     Route::post('categories', [ProductCatalogController::class, 'categoriesStore'])
@@ -34,6 +38,8 @@ Route::middleware(['auth:sanctum', 'tenant.context', 'load.scopes'])->group(func
         ->middleware('permission:product-catalog.template.view');
     Route::get('templates/export.csv', [ProductCatalogExportController::class, 'templatesCsv'])
         ->middleware('permission:product-catalog.template.view');
+    Route::post('templates/import.csv', [ProductCatalogImportController::class, 'templatesCsv'])
+        ->middleware('permission:product-catalog.template.create');
     Route::post('templates', [ProductCatalogController::class, 'templatesStore'])
         ->middleware('permission:product-catalog.template.create');
     Route::get('templates/{productTemplateId}', [ProductCatalogController::class, 'templatesShow'])
