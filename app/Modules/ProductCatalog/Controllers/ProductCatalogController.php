@@ -15,6 +15,7 @@ use App\Modules\ProductCatalog\Requests\UpdateProductTemplateRequest;
 use App\Modules\ProductCatalog\Requests\UpdateProductVariantRequest;
 use App\Modules\ProductCatalog\Services\FulfillmentProfileCatalog;
 use App\Modules\ProductCatalog\Services\ProductUomCatalog;
+use App\Modules\ProductCatalog\Services\ProductTaxCategoryCatalog;
 use App\Modules\ProductCatalog\Services\ManufacturableBomGate;
 use App\Modules\ProductCatalog\Services\ProductAttributeService;
 use App\Modules\ProductCatalog\Services\ProductCatalogService;
@@ -42,6 +43,14 @@ class ProductCatalogController extends Controller
         return response()->json([
             'status' => 'success',
             'data' => ProductUomCatalog::all(),
+        ]);
+    }
+
+    public function taxCategoriesIndex(): JsonResponse
+    {
+        return response()->json([
+            'status' => 'success',
+            'data' => ProductTaxCategoryCatalog::all(),
         ]);
     }
 
@@ -133,6 +142,10 @@ class ProductCatalogController extends Controller
                 $data['base_uom_code'] = ProductUomCatalog::normalize((string) $data['base_uom_code']);
             }
             ProductUomCatalog::assertValid($data['base_uom_code'] ?? null);
+            if (array_key_exists('tax_category_code', $data) && $data['tax_category_code'] !== null) {
+                $data['tax_category_code'] = ProductTaxCategoryCatalog::normalize((string) $data['tax_category_code']);
+            }
+            ProductTaxCategoryCatalog::assertValid($data['tax_category_code'] ?? null);
             $item = $this->service->createTemplate($data);
         } catch (\InvalidArgumentException $e) {
             return response()->json(['status' => 'error', 'message' => $e->getMessage()], 422);
@@ -185,6 +198,10 @@ class ProductCatalogController extends Controller
             if (array_key_exists('base_uom_code', $data) && $data['base_uom_code'] !== null) {
                 $data['base_uom_code'] = ProductUomCatalog::normalize((string) $data['base_uom_code']);
                 ProductUomCatalog::assertValid($data['base_uom_code']);
+            }
+            if (array_key_exists('tax_category_code', $data) && $data['tax_category_code'] !== null) {
+                $data['tax_category_code'] = ProductTaxCategoryCatalog::normalize((string) $data['tax_category_code']);
+                ProductTaxCategoryCatalog::assertValid($data['tax_category_code']);
             }
             $item = $this->service->updateTemplate($productTemplateId, $data);
         } catch (\RuntimeException $e) {
