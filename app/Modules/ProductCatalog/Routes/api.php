@@ -1,6 +1,7 @@
 <?php
 
 use App\Modules\ProductCatalog\Controllers\ProductCatalogController;
+use App\Modules\ProductCatalog\Controllers\ProductBundleController;
 use App\Modules\ProductCatalog\Controllers\ProductCatalogUomController;
 use App\Modules\ProductCatalog\Controllers\ProductVariantImageController;
 use Illuminate\Support\Facades\Route;
@@ -85,6 +86,10 @@ Route::middleware(['auth:sanctum', 'tenant.context', 'load.scopes'])->group(func
     Route::get('templates/{productTemplateId}/categories', [ProductCatalogController::class, 'templateCategoriesIndex'])
         ->middleware('permission:product-catalog.template.view');
     Route::put('templates/{productTemplateId}/categories', [ProductCatalogController::class, 'templateCategoriesSync'])
+        ->middleware('permission:product-catalog.template.update');
+    Route::get('templates/{productTemplateId}/bundle-components', [ProductBundleController::class, 'index'])
+        ->middleware('permission:product-catalog.template.view');
+    Route::put('templates/{productTemplateId}/bundle-components', [ProductBundleController::class, 'sync'])
         ->middleware('permission:product-catalog.template.update');
 
     Route::get('variants/{productVariantId}/images', [ProductVariantImageController::class, 'index'])
