@@ -32,6 +32,7 @@ class ProductTemplate extends Model
         'code',
         'name',
         'description',
+        'product_kind',
         'brand_name',
         'manufacturer_name',
         'mpn',

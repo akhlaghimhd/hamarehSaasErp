@@ -29,8 +29,11 @@ class ProductAttribute extends Model
         'tenant_id',
         'code',
         'name',
+        'input_type',
         'display_type',
         'usage_kind',
+        'is_variant',
+        'is_required',
         'sort_order',
         'is_active',
         'created_by',
@@ -43,6 +46,8 @@ class ProductAttribute extends Model
     {
         return [
             'is_active' => 'boolean',
+            'is_variant' => 'boolean',
+            'is_required' => 'boolean',
             'sort_order' => 'integer',
             'row_version' => 'integer',
             'created_at' => 'datetime',
@@ -60,6 +65,10 @@ class ProductAttribute extends Model
 
     public function isVariantAxis(): bool
     {
-        return ($this->usage_kind ?? self::USAGE_AXIS) !== self::USAGE_SPEC;
+        if ($this->usage_kind !== null && $this->usage_kind !== '') {
+            return $this->usage_kind !== self::USAGE_SPEC;
+        }
+
+        return (bool) ($this->is_variant ?? true);
     }
 }

@@ -22,6 +22,7 @@ class StoreProductTemplateRequest extends FormRequest
             'code' => ['required', 'string', 'max:50'],
             'name' => ['required', 'string', 'max:200'],
             'description' => ['nullable', 'string'],
+            'product_kind' => ['nullable', 'string', 'max:40', 'in:GOODS,SERVICE,DIGITAL,LICENSE,SUBSCRIPTION,BUNDLE,MANUFACTURED'],
             'product_category_id' => ['nullable', 'uuid'],
             'brand_name' => ['nullable', 'string', 'max:120'],
             'manufacturer_name' => ['nullable', 'string', 'max:120'],
