@@ -17,6 +17,7 @@ trait ProductCatalogServiceBodyP2
         $actor = $this->actorId();
         $data = ProductKindPolicy::applyDefaults($data);
         ProductKindPolicy::assertValid($data['product_kind'] ?? null);
+        $data = ProductOfferingMetadataPolicy::applyDefaults($data);
         ProductOfferingMetadataPolicy::assertValid($data);
         ProductPlanningPolicy::assertValid($data);
 
