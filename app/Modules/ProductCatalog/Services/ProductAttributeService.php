@@ -219,7 +219,7 @@ class ProductAttributeService
         }
 
         return DB::transaction(function () use ($template, $tenantId, $combos, $templateId) {
-            $created = 0;
+                       $created = 0;
             $skipped = 0;
             $out = [];
             foreach ($combos as $combo) {
@@ -363,7 +363,7 @@ class ProductAttributeService
             return false;
         }
         $q = DB::table('product_variant_attribute_values as pvav')
-            ->join('product_variants as pv', '', '=', 'pvav.product_variant_id')
+            ->join('product_variants as pv', 'pv.product_variant_id', '=', 'pvav.product_variant_id')
             ->whereNull('pv.deleted_at')
             ->where('pv.is_active', true);
         if ($attributeId) {
