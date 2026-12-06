@@ -14,8 +14,11 @@ class ProductTemplate extends Model
     use HasUuids, SoftDeletes, TenantScoped;
 
     public const LIFECYCLE_DRAFT = 1;
+
     public const LIFECYCLE_ACTIVE = 2;
+
     public const LIFECYCLE_PHASE_OUT = 3;
+
     public const LIFECYCLE_OBSOLETE = 4;
 
     protected $table = 'product_templates';
@@ -27,6 +30,7 @@ class ProductTemplate extends Model
     protected $keyType = 'string';
 
     protected $fillable = [
+        'product_template_id',
         'tenant_id',
         'product_category_id',
         'code',
@@ -61,6 +65,24 @@ class ProductTemplate extends Model
         'license_term_days',
         'digital_delivery_channel',
         'digital_asset_ref',
+        // planning (D06/D07)
+        'planning_strategy',
+        'procurement_lead_time_days',
+        'safety_stock_qty',
+        'reorder_point',
+        // F01 company visibility
+        'company_scope_mode',
+        // F03 shared catalog
+        'catalog_share_mode',
+        'shared_from_template_id',
+        'owner_company_id',
+        // H03 approval
+        'approval_status',
+        'approval_requested_at',
+        'approval_requested_by',
+        'approved_at',
+        'approved_by',
+        'approval_note',
         'created_by',
         'updated_by',
         'deleted_by',
@@ -84,6 +106,15 @@ class ProductTemplate extends Model
             'subscription_interval_count' => 'integer',
             'subscription_trial_days' => 'integer',
             'license_term_days' => 'integer',
+            'planning_strategy' => 'integer',
+            'procurement_lead_time_days' => 'integer',
+            'safety_stock_qty' => 'decimal:4',
+            'reorder_point' => 'decimal:4',
+            'company_scope_mode' => 'integer',
+            'catalog_share_mode' => 'integer',
+            'approval_status' => 'integer',
+            'approval_requested_at' => 'datetime',
+            'approved_at' => 'datetime',
             'row_version' => 'integer',
             'created_at' => 'datetime',
             'updated_at' => 'datetime',
@@ -99,5 +130,10 @@ class ProductTemplate extends Model
     public function variants(): HasMany
     {
         return $this->hasMany(ProductVariant::class, 'product_template_id', 'product_template_id');
+    }
+
+    public function sharedFrom(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'shared_from_template_id', 'product_template_id');
     }
 }
