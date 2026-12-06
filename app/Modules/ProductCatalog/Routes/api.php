@@ -85,6 +85,10 @@ Route::middleware(['auth:sanctum', 'tenant.context', 'load.scopes'])->group(func
         ->middleware('permission:product-catalog.template.view');
     Route::put('templates/{productTemplateId}/combo-exclusions', [ProductCatalogController::class, 'comboExclusionsSync'])
         ->middleware('permission:product-catalog.template.update');
+    Route::get('templates/{productTemplateId}/categories', [ProductCatalogController::class, 'templateCategoriesIndex'])
+        ->middleware('permission:product-catalog.template.view');
+    Route::put('templates/{productTemplateId}/categories', [ProductCatalogController::class, 'templateCategoriesSync'])
+        ->middleware('permission:product-catalog.template.update');
 
     // Variant image gallery (local disk; object storage later)
     Route::get('variants/{productVariantId}/images', [ProductVariantImageController::class, 'index'])
