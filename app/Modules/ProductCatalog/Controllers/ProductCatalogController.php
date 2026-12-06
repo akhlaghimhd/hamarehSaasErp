@@ -13,6 +13,7 @@ use App\Modules\ProductCatalog\Requests\UpdateProductAttributeRequest;
 use App\Modules\ProductCatalog\Requests\UpdateProductCategoryRequest;
 use App\Modules\ProductCatalog\Requests\UpdateProductTemplateRequest;
 use App\Modules\ProductCatalog\Requests\UpdateProductVariantRequest;
+use App\Modules\ProductCatalog\Services\FulfillmentProfileCatalog;
 use App\Modules\ProductCatalog\Services\ProductAttributeService;
 use App\Modules\ProductCatalog\Services\ProductCatalogService;
 use App\Modules\ProductCatalog\Services\ProductTemplateFlagPolicy;
@@ -25,6 +26,14 @@ class ProductCatalogController extends Controller
         private readonly ProductCatalogService $service,
         private readonly ProductAttributeService $attributeService,
     ) {}
+
+    public function fulfillmentProfilesIndex(): JsonResponse
+    {
+        return response()->json([
+            'status' => 'success',
+            'data' => FulfillmentProfileCatalog::all(),
+        ]);
+    }
 
     public function categoriesIndex(Request $request): JsonResponse
     {
@@ -118,7 +127,15 @@ class ProductCatalogController extends Controller
             ], 404);
         }
 
-        return response()->json(['status' => 'success', 'data' => $item]);
+        $payload = $item->toArray();
+        $payload['default_fulfillment_profile_label'] = FulfillmentProfileCatalog::label(
+            $item->default_fulfillment_profile !== null ? (int) $item->default_fulfillment_profile : null
+        );
+        $payload['default_fulfillment_profile_code'] = FulfillmentProfileCatalog::code(
+            $item->default_fulfillment_profile !== null ? (int) $item->default_fulfillment_profile : null
+        );
+
+        return response()->json(['status' => 'success', 'data' => $payload]);
     }
 
     public function templatesUpdate(string $productTemplateId, UpdateProductTemplateRequest $request): JsonResponse
