@@ -110,6 +110,17 @@ class ProductCatalogController extends Controller
                 'is_manufacturable' => (bool) ($data['is_manufacturable'] ?? false),
             ]);
             // D05: active+manufacturable enforced on update (create stays draft-friendly).
+            if (! array_key_exists('default_fulfillment_profile', $data) || $data['default_fulfillment_profile'] === null) {
+                $data['default_fulfillment_profile'] = FulfillmentProfileCatalog::defaultForFlags([
+                    'is_service' => (bool) ($data['is_service'] ?? false),
+                    'is_digital' => (bool) ($data['is_digital'] ?? false),
+                    'is_license' => (bool) ($data['is_license'] ?? false),
+                    'is_subscription' => (bool) ($data['is_subscription'] ?? false),
+                ]);
+            }
+            FulfillmentProfileCatalog::assertValid(
+                isset($data['default_fulfillment_profile']) ? (int) $data['default_fulfillment_profile'] : null
+            );
             $item = $this->service->createTemplate($data);
         } catch (\InvalidArgumentException $e) {
             return response()->json(['status' => 'error', 'message' => $e->getMessage()], 422);
