@@ -15,6 +15,7 @@ use App\Modules\ProductCatalog\Requests\UpdateProductTemplateRequest;
 use App\Modules\ProductCatalog\Requests\UpdateProductVariantRequest;
 use App\Modules\ProductCatalog\Services\ProductAttributeService;
 use App\Modules\ProductCatalog\Services\ProductCatalogService;
+use App\Modules\ProductCatalog\Services\ProductTemplateFlagPolicy;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -89,7 +90,16 @@ class ProductCatalogController extends Controller
     public function templatesStore(StoreProductTemplateRequest $request): JsonResponse
     {
         try {
-            $item = $this->service->createTemplate($request->validated());
+            $data = $request->validated();
+            ProductTemplateFlagPolicy::assertEffectiveFlags([
+                'is_stockable' => array_key_exists('is_stockable', $data) ? (bool) $data['is_stockable'] : true,
+                'is_service' => (bool) ($data['is_service'] ?? false),
+                'is_digital' => (bool) ($data['is_digital'] ?? false),
+                'is_license' => (bool) ($data['is_license'] ?? false),
+                'is_subscription' => (bool) ($data['is_subscription'] ?? false),
+                'is_manufacturable' => (bool) ($data['is_manufacturable'] ?? false),
+            ]);
+            $item = $this->service->createTemplate($data);
         } catch (\InvalidArgumentException $e) {
             return response()->json(['status' => 'error', 'message' => $e->getMessage()], 422);
         }
@@ -114,7 +124,20 @@ class ProductCatalogController extends Controller
     public function templatesUpdate(string $productTemplateId, UpdateProductTemplateRequest $request): JsonResponse
     {
         try {
-            $item = $this->service->updateTemplate($productTemplateId, $request->validated());
+            $data = $request->validated();
+            $existing = $this->service->getTemplate($productTemplateId);
+            if ($existing === null) {
+                return response()->json(['status' => 'error', 'message' => 'قالب محصول یافت نشد.'], 404);
+            }
+            ProductTemplateFlagPolicy::assertEffectiveFlags([
+                'is_stockable' => array_key_exists('is_stockable', $data) ? (bool) $data['is_stockable'] : (bool) $existing->is_stockable,
+                'is_service' => array_key_exists('is_service', $data) ? (bool) $data['is_service'] : (bool) ($existing->is_service ?? false),
+                'is_digital' => array_key_exists('is_digital', $data) ? (bool) $data['is_digital'] : (bool) ($existing->is_digital ?? false),
+                'is_license' => array_key_exists('is_license', $data) ? (bool) $data['is_license'] : (bool) ($existing->is_license ?? false),
+                'is_subscription' => array_key_exists('is_subscription', $data) ? (bool) $data['is_subscription'] : (bool) ($existing->is_subscription ?? false),
+                'is_manufacturable' => array_key_exists('is_manufacturable', $data) ? (bool) $data['is_manufacturable'] : (bool) ($existing->is_manufacturable ?? false),
+            ]);
+            $item = $this->service->updateTemplate($productTemplateId, $data);
         } catch (\RuntimeException $e) {
             if ($e->getCode() === 409) {
                 return response()->json(['status' => 'error', 'message' => $e->getMessage()], 409);
@@ -155,7 +178,20 @@ class ProductCatalogController extends Controller
     public function variantsStore(string $productTemplateId, StoreProductVariantRequest $request): JsonResponse
     {
         try {
-            $item = $this->service->createVariant($productTemplateId, $request->validated());
+            $data = $request->validated();
+            $template = $this->service->getTemplate($productTemplateId);
+            if ($template === null) {
+                return response()->json(['status' => 'error', 'message' => 'قالب محصول یافت نشد.'], 404);
+            }
+            ProductTemplateFlagPolicy::assertVariantTrackingAllowed(
+                (bool) ($template->is_stockable ?? true),
+                (bool) ($template->is_service ?? false),
+                (bool) ($template->is_digital ?? false),
+                (bool) ($template->is_license ?? false),
+                (bool) ($data['requires_batch'] ?? false),
+                (bool) ($data['requires_serial'] ?? false),
+            );
+            $item = $this->service->createVariant($productTemplateId, $data);
         } catch (\InvalidArgumentException $e) {
             return response()->json(['status' => 'error', 'message' => $e->getMessage()], 422);
         }
