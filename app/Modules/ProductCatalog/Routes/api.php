@@ -13,6 +13,7 @@ use App\Modules\ProductCatalog\Controllers\ProductCatalogKindController;
 use App\Modules\ProductCatalog\Controllers\ProductCatalogMediaController;
 use App\Modules\ProductCatalog\Controllers\ProductCatalogOfferingController;
 use App\Modules\ProductCatalog\Controllers\ProductCatalogPlanningController;
+use App\Modules\ProductCatalog\Controllers\ProductCatalogShareController;
 use App\Modules\ProductCatalog\Controllers\ProductCatalogSpecController;
 use App\Modules\ProductCatalog\Controllers\ProductCatalogTagController;
 use App\Modules\ProductCatalog\Controllers\ProductCatalogTranslationController;
@@ -50,6 +51,9 @@ Route::middleware(['auth:sanctum', 'tenant.context', 'load.scopes'])->group(func
         ->middleware('permission:product-catalog.template.view');
 
     Route::get('approval-statuses', [ProductCatalogApprovalController::class, 'statuses'])
+        ->middleware('permission:product-catalog.template.view');
+
+    Route::get('catalog-share-modes', [ProductCatalogShareController::class, 'modes'])
         ->middleware('permission:product-catalog.template.view');
 
     Route::get('change-logs', [ProductCatalogAuditController::class, 'index'])
@@ -106,6 +110,13 @@ Route::middleware(['auth:sanctum', 'tenant.context', 'load.scopes'])->group(func
         ->middleware('permission:product-catalog.template.view');
     Route::put('templates/{productTemplateId}/company-scopes', [ProductCatalogCompanyScopeController::class, 'sync'])
         ->middleware('permission:product-catalog.template.update');
+
+    Route::post('templates/{productTemplateId}/mark-shared', [ProductCatalogShareController::class, 'markShared'])
+        ->middleware('permission:product-catalog.template.update');
+    Route::get('templates/{productTemplateId}/extensions', [ProductCatalogShareController::class, 'listExtensions'])
+        ->middleware('permission:product-catalog.template.view');
+    Route::post('templates/{productTemplateId}/extensions', [ProductCatalogShareController::class, 'createExtension'])
+        ->middleware('permission:product-catalog.template.create');
 
     Route::post('templates/{productTemplateId}/request-approval', [ProductCatalogApprovalController::class, 'requestApproval'])
         ->middleware('permission:product-catalog.template.update');
