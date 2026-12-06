@@ -6,6 +6,7 @@ use App\Modules\ProductCatalog\Controllers\ProductCatalogExportController;
 use App\Modules\ProductCatalog\Controllers\ProductCatalogGenerateController;
 use App\Modules\ProductCatalog\Controllers\ProductCatalogImportController;
 use App\Modules\ProductCatalog\Controllers\ProductCatalogUomController;
+use App\Modules\ProductCatalog\Controllers\ProductCatalogValuationController;
 use App\Modules\ProductCatalog\Controllers\ProductVariantImageController;
 use Illuminate\Support\Facades\Route;
 
@@ -22,7 +23,7 @@ Route::middleware(['auth:sanctum', 'tenant.context', 'load.scopes'])->group(func
     Route::get('tax-categories', [ProductCatalogController::class, 'taxCategoriesIndex'])
         ->middleware('permission:product-catalog.template.view');
 
-    Route::get('valuation-methods', [ProductCatalogController::class, 'valuationMethodsIndex'])
+    Route::get('valuation-methods', [ProductCatalogValuationController::class, 'index'])
         ->middleware('permission:product-catalog.template.view');
 
     Route::get('categories', [ProductCatalogController::class, 'categoriesIndex'])

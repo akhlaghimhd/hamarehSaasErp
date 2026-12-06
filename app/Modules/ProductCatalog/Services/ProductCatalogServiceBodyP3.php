@@ -58,6 +58,9 @@ trait ProductCatalogServiceBodyP3
             'mpn',
             'external_ref_system',
             'external_ref_key',
+            'sales_uom_code',
+            'purchase_uom_code',
+            'stock_uom_code',
         ] as $optional) {
             if (array_key_exists($optional, $data)) {
                 $fill[$optional] = $data[$optional];
