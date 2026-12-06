@@ -6,4 +6,5 @@ class ProductCatalogService
 {
     use VariantAttributeSupport;
     use ProductCatalogServiceBody;
+    use ProductCatalogTemplateSoftDelete;
 }
