@@ -18,6 +18,7 @@ trait ProductCatalogServiceBodyP2
         $data = ProductKindPolicy::applyDefaults($data);
         ProductKindPolicy::assertValid($data['product_kind'] ?? null);
         ProductOfferingMetadataPolicy::assertValid($data);
+        ProductPlanningPolicy::assertValid($data);
 
         return DB::transaction(function () use ($tenantId, $data, $actor) {
             if (ProductTemplate::where('code', $data['code'])->exists()) {
@@ -63,6 +64,10 @@ trait ProductCatalogServiceBodyP2
                 'license_term_days',
                 'digital_delivery_channel',
                 'digital_asset_ref',
+                'planning_strategy',
+                'lead_time_days',
+                'safety_stock_qty',
+                'reorder_point_qty',
                 'sales_uom_code',
                 'purchase_uom_code',
                 'stock_uom_code',
@@ -102,6 +107,15 @@ trait ProductCatalogServiceBodyP2
                     'name' => $template->name,
                     'lifecycle_status' => $template->lifecycle_status,
                 ]
+            );
+
+            ProductChangeLogWriter::write(
+                'template',
+                (string) $template->product_template_id,
+                'created',
+                null,
+                ['code' => $template->code, 'name' => $template->name],
+                $actor
             );
 
             ProductTemplateCategorySync::ensurePrimary(
