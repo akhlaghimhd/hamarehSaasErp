@@ -67,9 +67,23 @@ class ProductCatalogController extends Controller
 
     public function templatesIndex(Request $request): JsonResponse
     {
-        $items = $this->service->listTemplates($request->boolean('only_trashed'));
+        $result = $this->service->listTemplates([
+            'only_trashed' => $request->boolean('only_trashed'),
+            'page' => $request->integer('page', 1),
+            'per_page' => $request->integer('per_page', 25),
+            'q' => $request->query('q'),
+            'product_category_id' => $request->query('product_category_id'),
+            'lifecycle_status' => $request->query('lifecycle_status'),
+            'is_active' => $request->query('is_active'),
+            'sort' => $request->query('sort'),
+            'direction' => $request->query('direction'),
+        ]);
 
-        return response()->json(['status' => 'success', 'data' => $items]);
+        return response()->json([
+            'status' => 'success',
+            'data' => $result['items'],
+            'meta' => $result['meta'],
+        ]);
     }
 
     public function templatesStore(StoreProductTemplateRequest $request): JsonResponse
