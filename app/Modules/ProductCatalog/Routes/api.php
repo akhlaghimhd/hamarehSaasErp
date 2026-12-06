@@ -1,13 +1,9 @@
 <?php
 
 use App\Modules\ProductCatalog\Controllers\ProductCatalogController;
+use App\Modules\ProductCatalog\Controllers\ProductCatalogUomController;
 use App\Modules\ProductCatalog\Controllers\ProductVariantImageController;
 use Illuminate\Support\Facades\Route;
-
-/*
-| ProductCatalog W0/W1 — /api/v1/product-catalog/...
-| Permissions: product-catalog.{category|template|variant|attribute}.{view|create|update|delete}
-*/
 
 Route::middleware(['auth:sanctum', 'tenant.context', 'load.scopes'])->group(function () {
 
@@ -16,7 +12,7 @@ Route::middleware(['auth:sanctum', 'tenant.context', 'load.scopes'])->group(func
 
     Route::get('uom-codes', [ProductCatalogController::class, 'uomCodesIndex'])
         ->middleware('permission:product-catalog.template.view');
-    Route::get('uom-convert', [ProductCatalogController::class, 'uomConvert'])
+    Route::get('uom-convert', [ProductCatalogUomController::class, 'convert'])
         ->middleware('permission:product-catalog.template.view');
 
     Route::get('tax-categories', [ProductCatalogController::class, 'taxCategoriesIndex'])
