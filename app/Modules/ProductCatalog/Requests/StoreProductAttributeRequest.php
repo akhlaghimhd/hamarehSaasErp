@@ -17,6 +17,7 @@ class StoreProductAttributeRequest extends FormRequest
             'code' => ['required', 'string', 'max:50'],
             'name' => ['required', 'string', 'max:120'],
             'display_type' => ['nullable', 'string', 'in:select,color,radio'],
+            'usage_kind' => ['nullable', 'string', 'in:axis,spec'],
             'sort_order' => ['nullable', 'integer', 'min:0'],
             'is_active' => ['nullable', 'boolean'],
         ];

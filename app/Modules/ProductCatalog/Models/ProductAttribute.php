@@ -12,6 +12,10 @@ class ProductAttribute extends Model
 {
     use HasUuids, SoftDeletes, TenantScoped;
 
+    public const USAGE_AXIS = 'axis';
+
+    public const USAGE_SPEC = 'spec';
+
     protected $table = 'product_attributes';
 
     protected $primaryKey = 'product_attribute_id';
@@ -26,6 +30,7 @@ class ProductAttribute extends Model
         'code',
         'name',
         'display_type',
+        'usage_kind',
         'sort_order',
         'is_active',
         'created_by',
@@ -51,5 +56,10 @@ class ProductAttribute extends Model
         return $this->hasMany(ProductAttributeValue::class, 'product_attribute_id', 'product_attribute_id')
             ->orderBy('sort_order')
             ->orderBy('code');
+    }
+
+    public function isVariantAxis(): bool
+    {
+        return ($this->usage_kind ?? self::USAGE_AXIS) !== self::USAGE_SPEC;
     }
 }
