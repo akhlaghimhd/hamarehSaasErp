@@ -14,6 +14,7 @@ use App\Modules\ProductCatalog\Requests\UpdateProductCategoryRequest;
 use App\Modules\ProductCatalog\Requests\UpdateProductTemplateRequest;
 use App\Modules\ProductCatalog\Requests\UpdateProductVariantRequest;
 use App\Modules\ProductCatalog\Services\FulfillmentProfileCatalog;
+use App\Modules\ProductCatalog\Services\ManufacturableBomGate;
 use App\Modules\ProductCatalog\Services\ProductAttributeService;
 use App\Modules\ProductCatalog\Services\ProductCatalogService;
 use App\Modules\ProductCatalog\Services\ProductTemplateFlagPolicy;
@@ -108,6 +109,7 @@ class ProductCatalogController extends Controller
                 'is_subscription' => (bool) ($data['is_subscription'] ?? false),
                 'is_manufacturable' => (bool) ($data['is_manufacturable'] ?? false),
             ]);
+            // D05: active+manufacturable enforced on update (create stays draft-friendly).
             $item = $this->service->createTemplate($data);
         } catch (\InvalidArgumentException $e) {
             return response()->json(['status' => 'error', 'message' => $e->getMessage()], 422);
@@ -146,14 +148,17 @@ class ProductCatalogController extends Controller
             if ($existing === null) {
                 return response()->json(['status' => 'error', 'message' => 'قالب محصول یافت نشد.'], 404);
             }
+            $mfg = array_key_exists('is_manufacturable', $data) ? (bool) $data['is_manufacturable'] : (bool) ($existing->is_manufacturable ?? false);
+            $life = array_key_exists('lifecycle_status', $data) ? (int) $data['lifecycle_status'] : (int) ($existing->lifecycle_status ?? 1);
             ProductTemplateFlagPolicy::assertEffectiveFlags([
                 'is_stockable' => array_key_exists('is_stockable', $data) ? (bool) $data['is_stockable'] : (bool) $existing->is_stockable,
                 'is_service' => array_key_exists('is_service', $data) ? (bool) $data['is_service'] : (bool) ($existing->is_service ?? false),
                 'is_digital' => array_key_exists('is_digital', $data) ? (bool) $data['is_digital'] : (bool) ($existing->is_digital ?? false),
                 'is_license' => array_key_exists('is_license', $data) ? (bool) $data['is_license'] : (bool) ($existing->is_license ?? false),
                 'is_subscription' => array_key_exists('is_subscription', $data) ? (bool) $data['is_subscription'] : (bool) ($existing->is_subscription ?? false),
-                'is_manufacturable' => array_key_exists('is_manufacturable', $data) ? (bool) $data['is_manufacturable'] : (bool) ($existing->is_manufacturable ?? false),
+                'is_manufacturable' => $mfg,
             ]);
+            ManufacturableBomGate::assertAllowsActiveManufacturable($productTemplateId, $mfg, $life);
             $item = $this->service->updateTemplate($productTemplateId, $data);
         } catch (\RuntimeException $e) {
             if ($e->getCode() === 409) {
