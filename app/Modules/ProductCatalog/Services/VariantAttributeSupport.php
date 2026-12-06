@@ -30,6 +30,12 @@ trait VariantAttributeSupport
         $tenantId = TenantContext::getInstance()->getTenantId();
         $variantId = $variant->product_variant_id;
 
+        AttributeCombinationPolicy::assertUniqueOnTemplate(
+            (string) $variant->product_template_id,
+            $lines,
+            (string) $variantId
+        );
+
         DB::table('product_variant_attribute_values')->where('product_variant_id', $variantId)->delete();
 
         $seen = [];
