@@ -6,6 +6,7 @@ use App\Base\Context\TenantContext;
 use App\Modules\ProductCatalog\Models\ProductCategory;
 use App\Modules\ProductCatalog\Models\ProductTemplate;
 use App\Modules\ProductCatalog\Models\ProductVariant;
+use App\Modules\ProductCatalog\Support\OutboxPublisher;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -229,6 +230,19 @@ trait ProductCatalogServiceBody
                 ]);
             }
 
+            OutboxPublisher::publish(
+                (string) $tenantId,
+                'product_template',
+                (string) $template->product_template_id,
+                'product_catalog.template.created.v1',
+                [
+                    'product_template_id' => $template->product_template_id,
+                    'code' => $template->code,
+                    'name' => $template->name,
+                    'lifecycle_status' => $template->lifecycle_status,
+                ]
+            );
+
             return $template->load('category');
         });
     }
@@ -288,7 +302,21 @@ trait ProductCatalogServiceBody
             $this->rethrowUniqueAsValidation($e, 'کد قالب تکراری است.');
         }
 
-        return $template->fresh(['category']);
+        $fresh = $template->fresh(['category']);
+        OutboxPublisher::publish(
+            (string) $template->tenant_id,
+            'product_template',
+            (string) $template->product_template_id,
+            'product_catalog.template.updated.v1',
+            [
+                'product_template_id' => $template->product_template_id,
+                'code' => $fresh?->code ?? $template->code,
+                'lifecycle_status' => $fresh?->lifecycle_status ?? $template->lifecycle_status,
+                'row_version' => $fresh?->row_version ?? $template->row_version,
+            ]
+        );
+
+        return $fresh;
     }
 
     public function deleteTemplate(string $id): void
@@ -318,6 +346,17 @@ trait ProductCatalogServiceBody
             ]);
             $template->delete();
         });
+
+        OutboxPublisher::publish(
+            (string) $template->tenant_id,
+            'product_template',
+            (string) $template->product_template_id,
+            'product_catalog.template.deleted.v1',
+            [
+                'product_template_id' => $template->product_template_id,
+                'code' => $template->code,
+            ]
+        );
     }
 
     public function listVariants(?string $templateId = null, bool $onlyTrashed = false, bool $withAttributes = true)
@@ -457,6 +496,18 @@ trait ProductCatalogServiceBody
             'row_version' => ((int) ($variant->row_version ?? 1)) + 1,
         ]);
         $variant->delete();
+
+        OutboxPublisher::publish(
+            (string) $variant->tenant_id,
+            'product_variant',
+            (string) $variant->product_variant_id,
+            'product_catalog.variant.deleted.v1',
+            [
+                'product_variant_id' => $variant->product_variant_id,
+                'product_template_id' => $variant->product_template_id,
+                'sku' => $variant->sku,
+            ]
+        );
     }
 
     public function forceDeleteVariant(string $variantId): void
@@ -524,6 +575,18 @@ trait ProductCatalogServiceBody
         }
 
         $this->attachVariantAttributeValues(collect([$variant]));
+
+        OutboxPublisher::publish(
+            (string) $tenantId,
+            'product_variant',
+            (string) $variant->product_variant_id,
+            'product_catalog.variant.created.v1',
+            [
+                'product_variant_id' => $variant->product_variant_id,
+                'product_template_id' => $template->product_template_id,
+                'sku' => $variant->sku,
+            ]
+        );
 
         return $variant;
     }
