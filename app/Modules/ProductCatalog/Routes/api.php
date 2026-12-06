@@ -4,6 +4,7 @@ use App\Modules\ProductCatalog\Controllers\ProductCatalogController;
 use App\Modules\ProductCatalog\Controllers\ProductBundleController;
 use App\Modules\ProductCatalog\Controllers\ProductCatalogApprovalController;
 use App\Modules\ProductCatalog\Controllers\ProductCatalogAuditController;
+use App\Modules\ProductCatalog\Controllers\ProductCatalogCompanyScopeController;
 use App\Modules\ProductCatalog\Controllers\ProductCatalogExportController;
 use App\Modules\ProductCatalog\Controllers\ProductCatalogGenerateController;
 use App\Modules\ProductCatalog\Controllers\ProductCatalogImportController;
@@ -98,6 +99,11 @@ Route::middleware(['auth:sanctum', 'tenant.context', 'load.scopes'])->group(func
     Route::get('templates/{productTemplateId}/translations', [ProductCatalogTranslationController::class, 'index'])
         ->middleware('permission:product-catalog.template.view');
     Route::put('templates/{productTemplateId}/translations', [ProductCatalogTranslationController::class, 'sync'])
+        ->middleware('permission:product-catalog.template.update');
+
+    Route::get('templates/{productTemplateId}/company-scopes', [ProductCatalogCompanyScopeController::class, 'index'])
+        ->middleware('permission:product-catalog.template.view');
+    Route::put('templates/{productTemplateId}/company-scopes', [ProductCatalogCompanyScopeController::class, 'sync'])
         ->middleware('permission:product-catalog.template.update');
 
     Route::post('templates/{productTemplateId}/request-approval', [ProductCatalogApprovalController::class, 'requestApproval'])

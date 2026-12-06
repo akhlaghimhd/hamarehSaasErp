@@ -8,7 +8,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 /**
- * generate-variants with optional B05 defaults body.
+ * generate-variants with B05 defaults + B03 partial options.
  */
 class ProductCatalogGenerateController extends Controller
 {
@@ -26,6 +26,10 @@ class ProductCatalogGenerateController extends Controller
                 'weight_net' => $request->input('weight_net'),
                 'weight_gross' => $request->input('weight_gross'),
                 'weight_uom_code' => $request->input('weight_uom_code'),
+                // B03 partial generation
+                'max_combos' => $request->input('max_combos'),
+                'offset' => $request->input('offset'),
+                'limit' => $request->input('limit'),
             ];
             $result = $this->attributeService->generateVariants($productTemplateId, $options);
         } catch (\InvalidArgumentException $e) {
