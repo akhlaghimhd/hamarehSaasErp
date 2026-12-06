@@ -2,11 +2,14 @@
 
 use App\Modules\ProductCatalog\Controllers\ProductCatalogController;
 use App\Modules\ProductCatalog\Controllers\ProductBundleController;
+use App\Modules\ProductCatalog\Controllers\ProductCatalogAuditController;
 use App\Modules\ProductCatalog\Controllers\ProductCatalogExportController;
 use App\Modules\ProductCatalog\Controllers\ProductCatalogGenerateController;
 use App\Modules\ProductCatalog\Controllers\ProductCatalogImportController;
 use App\Modules\ProductCatalog\Controllers\ProductCatalogKindController;
 use App\Modules\ProductCatalog\Controllers\ProductCatalogOfferingController;
+use App\Modules\ProductCatalog\Controllers\ProductCatalogPlanningController;
+use App\Modules\ProductCatalog\Controllers\ProductCatalogTagController;
 use App\Modules\ProductCatalog\Controllers\ProductCatalogUomController;
 use App\Modules\ProductCatalog\Controllers\ProductCatalogValuationController;
 use App\Modules\ProductCatalog\Controllers\ProductVariantImageController;
@@ -33,6 +36,21 @@ Route::middleware(['auth:sanctum', 'tenant.context', 'load.scopes'])->group(func
 
     Route::get('offering-metadata', [ProductCatalogOfferingController::class, 'metadataCatalogs'])
         ->middleware('permission:product-catalog.template.view');
+
+    Route::get('planning-strategies', [ProductCatalogPlanningController::class, 'strategies'])
+        ->middleware('permission:product-catalog.template.view');
+
+    Route::get('change-logs', [ProductCatalogAuditController::class, 'index'])
+        ->middleware('permission:product-catalog.template.view');
+
+    Route::get('tags', [ProductCatalogTagController::class, 'index'])
+        ->middleware('permission:product-catalog.template.view');
+    Route::post('tags', [ProductCatalogTagController::class, 'store'])
+        ->middleware('permission:product-catalog.template.update');
+    Route::get('templates/{productTemplateId}/tags', [ProductCatalogTagController::class, 'templateTagsIndex'])
+        ->middleware('permission:product-catalog.template.view');
+    Route::put('templates/{productTemplateId}/tags', [ProductCatalogTagController::class, 'templateTagsSync'])
+        ->middleware('permission:product-catalog.template.update');
 
     Route::get('categories', [ProductCatalogController::class, 'categoriesIndex'])
         ->middleware('permission:product-catalog.category.view');
