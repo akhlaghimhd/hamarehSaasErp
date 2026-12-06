@@ -17,6 +17,7 @@ trait ProductCatalogServiceBodyP2
         $actor = $this->actorId();
         $data = ProductKindPolicy::applyDefaults($data);
         ProductKindPolicy::assertValid($data['product_kind'] ?? null);
+        ProductOfferingMetadataPolicy::assertValid($data);
 
         return DB::transaction(function () use ($tenantId, $data, $actor) {
             if (ProductTemplate::where('code', $data['code'])->exists()) {
@@ -55,6 +56,13 @@ trait ProductCatalogServiceBodyP2
                 'external_ref_system',
                 'external_ref_key',
                 'product_kind',
+                'subscription_interval_unit',
+                'subscription_interval_count',
+                'subscription_trial_days',
+                'license_class',
+                'license_term_days',
+                'digital_delivery_channel',
+                'digital_asset_ref',
                 'sales_uom_code',
                 'purchase_uom_code',
                 'stock_uom_code',
