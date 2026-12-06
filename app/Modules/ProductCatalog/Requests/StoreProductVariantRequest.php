@@ -2,7 +2,9 @@
 
 namespace App\Modules\ProductCatalog\Requests;
 
+use App\Modules\ProductCatalog\Services\ProductUomCatalog;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 class StoreProductVariantRequest extends FormRequest
 {
@@ -13,6 +15,8 @@ class StoreProductVariantRequest extends FormRequest
 
     public function rules(): array
     {
+        $uom = Rule::in(ProductUomCatalog::codes());
+
         return [
             'sku' => ['required', 'string', 'max:80'],
             'barcode' => ['nullable', 'string', 'max:64'],
@@ -22,6 +26,8 @@ class StoreProductVariantRequest extends FormRequest
             'valuation_method' => ['nullable', 'integer', 'in:1,2,3,4'],
             'requires_batch' => ['nullable', 'boolean'],
             'requires_serial' => ['nullable', 'boolean'],
+            'requires_expiry' => ['nullable', 'boolean'],
+            'shelf_life_days' => ['nullable', 'integer', 'min:1'],
             'weight_net' => ['nullable', 'numeric'],
             'weight_gross' => ['nullable', 'numeric'],
             'weight_uom_code' => ['nullable', 'string', 'max:20'],
@@ -31,6 +37,12 @@ class StoreProductVariantRequest extends FormRequest
             'dimension_uom_code' => ['nullable', 'string', 'max:20'],
             'min_order_qty' => ['nullable', 'numeric', 'min:0'],
             'order_multiple' => ['nullable', 'numeric', 'min:0'],
+            'units_per_inner' => ['nullable', 'numeric', 'min:0.0001'],
+            'inners_per_outer' => ['nullable', 'numeric', 'min:0.0001'],
+            'outers_per_pallet' => ['nullable', 'numeric', 'min:0.0001'],
+            'inner_uom_code' => ['nullable', 'string', 'max:20', $uom],
+            'outer_uom_code' => ['nullable', 'string', 'max:20', $uom],
+            'pallet_uom_code' => ['nullable', 'string', 'max:20', $uom],
             'notes' => ['nullable', 'string', 'max:2000'],
             'image_url' => ['nullable', 'string', 'max:500'],
             'attribute_values' => ['nullable', 'array'],

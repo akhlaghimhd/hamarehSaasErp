@@ -45,6 +45,13 @@ class StoreProductTemplateRequest extends FormRequest
             'stock_uom_code' => ['nullable', 'string', 'max:20', $uom],
             'tax_category_code' => ['nullable', 'string', 'max:50', Rule::in(ProductTaxCategoryCatalog::codes())],
             'default_fulfillment_profile' => ['nullable', 'integer', 'in:1,2,3,4,5'],
+            'subscription_interval_unit' => ['nullable', 'string', 'in:day,week,month,year'],
+            'subscription_interval_count' => ['nullable', 'integer', 'min:1'],
+            'subscription_trial_days' => ['nullable', 'integer', 'min:0'],
+            'license_class' => ['nullable', 'string', 'in:perpetual,term,seat'],
+            'license_term_days' => ['nullable', 'integer', 'min:1'],
+            'digital_delivery_channel' => ['nullable', 'string', 'in:download,stream,email,api'],
+            'digital_asset_ref' => ['nullable', 'string', 'max:255'],
             'create_default_variant' => ['nullable', 'boolean'],
             'default_sku' => ['nullable', 'string', 'max:80'],
         ];
