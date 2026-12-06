@@ -16,6 +16,8 @@ Route::middleware(['auth:sanctum', 'tenant.context', 'load.scopes'])->group(func
 
     Route::get('uom-codes', [ProductCatalogController::class, 'uomCodesIndex'])
         ->middleware('permission:product-catalog.template.view');
+    Route::get('uom-convert', [ProductCatalogController::class, 'uomConvert'])
+        ->middleware('permission:product-catalog.template.view');
 
     Route::get('tax-categories', [ProductCatalogController::class, 'taxCategoriesIndex'])
         ->middleware('permission:product-catalog.template.view');
@@ -57,7 +59,6 @@ Route::middleware(['auth:sanctum', 'tenant.context', 'load.scopes'])->group(func
     Route::delete('variants/{productVariantId}/force', [ProductCatalogController::class, 'variantsForceDestroy'])
         ->middleware('permission:product-catalog.variant.delete');
 
-    // W1 attributes
     Route::get('attributes', [ProductCatalogController::class, 'attributesIndex'])
         ->middleware('permission:product-catalog.attribute.view');
     Route::post('attributes', [ProductCatalogController::class, 'attributesStore'])
@@ -90,7 +91,6 @@ Route::middleware(['auth:sanctum', 'tenant.context', 'load.scopes'])->group(func
     Route::put('templates/{productTemplateId}/categories', [ProductCatalogController::class, 'templateCategoriesSync'])
         ->middleware('permission:product-catalog.template.update');
 
-    // Variant image gallery (local disk; object storage later)
     Route::get('variants/{productVariantId}/images', [ProductVariantImageController::class, 'index'])
         ->middleware('permission:product-catalog.variant.view');
     Route::post('variants/{productVariantId}/images', [ProductVariantImageController::class, 'store'])
