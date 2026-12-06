@@ -2,7 +2,7 @@
 
 namespace App\Modules\ProductCatalog\Services;
 
-// AttributeCombinationPolicy in same namespace
+// AttributeCombinationPolicy + ComboExclusionPolicy in same namespace
 
 use App\Base\Context\TenantContext;
 use App\Modules\ProductCatalog\Models\ProductAttribute;
@@ -228,7 +228,6 @@ class ProductAttributeService
                 $baseSku = substr(($template->code ?: 'SKU').'-'.implode('-', $codes), 0, 64);
                 $sku = $baseSku;
 
-                // PC-DEBT-B06: skip when attribute combination already exists (not only SKU).
                 $comboLines = array_map(static fn ($v) => [
                     'product_attribute_id' => $v['product_attribute_id'],
                     'product_attribute_value_id' => $v['product_attribute_value_id'],
@@ -238,7 +237,12 @@ class ProductAttributeService
                     continue;
                 }
 
-                // برخورد SKU در tenant (حتی soft-deleted) → پسوند یکتا
+                $valueIds = AttributeCombinationPolicy::normalizeValueIds($comboLines);
+                if (ComboExclusionPolicy::isExcluded($templateId, $valueIds)) {
+                    $skipped++;
+                    continue;
+                }
+
                 if (ProductVariant::withTrashed()->where('sku', $sku)->exists()) {
                     $sku = substr($baseSku, 0, 56).'-'.Str::lower(Str::random(6));
                 }
@@ -285,6 +289,23 @@ class ProductAttributeService
         });
     }
 
+    public function listComboExclusions(string $templateId): array
+    {
+        ProductTemplate::where('product_template_id', $templateId)->firstOrFail();
+
+        return ComboExclusionPolicy::listForTemplate($templateId);
+    }
+
+    /**
+     * @param  list<array{value_ids: list<string>, note?: string|null}>  $rows
+     */
+    public function syncComboExclusions(string $templateId, array $rows): array
+    {
+        ProductTemplate::where('product_template_id', $templateId)->firstOrFail();
+
+        return ComboExclusionPolicy::syncTemplate($templateId, $rows);
+    }
+
     public function deleteAttribute(string $attributeId): void
     {
         $attr = ProductAttribute::where('product_attribute_id', $attributeId)->firstOrFail();
@@ -293,7 +314,7 @@ class ProductAttributeService
         }
         DB::transaction(function () use ($attr, $attributeId) {
             ProductAttributeValue::where('product_attribute_id', $attributeId)->get()->each(
-                function (ProductAttributeValue $v) {
+                function (ProductAttributeValue') {
                     $v->delete();
                 }
             );
@@ -331,7 +352,7 @@ class ProductAttributeService
         if ($this->attributeUsedOnActiveVariant($attributeId, $valueId)) {
             throw new \InvalidArgumentException('مقدار ویژگی روی واحد فروش فعال استفاده شده و قابل حذف نیست.');
         }
-        DB::transaction(function () use ($val, $valueId) {
+        DB::transaction(function () use ($val) {
             $val->delete();
         });
     }
