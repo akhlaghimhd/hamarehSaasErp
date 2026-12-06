@@ -4,6 +4,7 @@ use App\Modules\ProductCatalog\Controllers\ProductCatalogController;
 use App\Modules\ProductCatalog\Controllers\ProductBundleController;
 use App\Modules\ProductCatalog\Controllers\ProductCatalogApprovalController;
 use App\Modules\ProductCatalog\Controllers\ProductCatalogAuditController;
+use App\Modules\ProductCatalog\Controllers\ProductCatalogCompanyOverlayController;
 use App\Modules\ProductCatalog\Controllers\ProductCatalogCompanyScopeController;
 use App\Modules\ProductCatalog\Controllers\ProductCatalogExportController;
 use App\Modules\ProductCatalog\Controllers\ProductCatalogGenerateController;
@@ -125,6 +126,15 @@ Route::middleware(['auth:sanctum', 'tenant.context', 'load.scopes'])->group(func
         ->middleware('permission:product-catalog.variant.update');
     Route::delete('variants/{productVariantId}/force', [ProductCatalogController::class, 'variantsForceDestroy'])
         ->middleware('permission:product-catalog.variant.delete');
+
+    Route::get('variants/{productVariantId}/company-overlays', [ProductCatalogCompanyOverlayController::class, 'index'])
+        ->middleware('permission:product-catalog.variant.view');
+    Route::put('variants/{productVariantId}/company-overlays', [ProductCatalogCompanyOverlayController::class, 'upsert'])
+        ->middleware('permission:product-catalog.variant.update');
+    Route::delete('variants/{productVariantId}/company-overlays/{companyId}', [ProductCatalogCompanyOverlayController::class, 'destroy'])
+        ->middleware('permission:product-catalog.variant.update');
+    Route::get('variants/{productVariantId}/effective-codes', [ProductCatalogCompanyOverlayController::class, 'resolve'])
+        ->middleware('permission:product-catalog.variant.view');
 
     Route::get('attributes', [ProductCatalogController::class, 'attributesIndex'])
         ->middleware('permission:product-catalog.attribute.view');
