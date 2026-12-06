@@ -6,6 +6,7 @@ use App\Modules\ProductCatalog\Controllers\ProductCatalogExportController;
 use App\Modules\ProductCatalog\Controllers\ProductCatalogGenerateController;
 use App\Modules\ProductCatalog\Controllers\ProductCatalogImportController;
 use App\Modules\ProductCatalog\Controllers\ProductCatalogKindController;
+use App\Modules\ProductCatalog\Controllers\ProductCatalogOfferingController;
 use App\Modules\ProductCatalog\Controllers\ProductCatalogUomController;
 use App\Modules\ProductCatalog\Controllers\ProductCatalogValuationController;
 use App\Modules\ProductCatalog\Controllers\ProductVariantImageController;
@@ -28,6 +29,9 @@ Route::middleware(['auth:sanctum', 'tenant.context', 'load.scopes'])->group(func
         ->middleware('permission:product-catalog.template.view');
 
     Route::get('product-kinds', [ProductCatalogKindController::class, 'index'])
+        ->middleware('permission:product-catalog.template.view');
+
+    Route::get('offering-metadata', [ProductCatalogOfferingController::class, 'metadataCatalogs'])
         ->middleware('permission:product-catalog.template.view');
 
     Route::get('categories', [ProductCatalogController::class, 'categoriesIndex'])
