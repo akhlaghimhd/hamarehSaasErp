@@ -69,6 +69,45 @@ trait ProductCatalogServiceBodyP5
         CrossModuleVariantUsageGuard::assertDeletable($variantId, $includeSoftDeletedDocs);
     }
 
+    /**
+     * PC-DEBT-B08 — inherit selected template defaults when payload omits them.
+     *
+     * @return array<string, mixed>
+     */
+    private function inheritTemplateDefaults(ProductTemplate $template, array $data): array
+    {
+        $payload = [
+            'is_stockable' => array_key_exists('is_stockable', $data)
+                ? $data['is_stockable']
+                : ($template->is_stockable ?? true),
+            'valuation_method' => $data['valuation_method']
+                ?? ($template->valuation_method ?? null),
+            'requires_batch' => array_key_exists('requires_batch', $data)
+                ? (bool) $data['requires_batch']
+                : (bool) ($template->requires_batch ?? false),
+            'requires_serial' => array_key_exists('requires_serial', $data)
+                ? (bool) $data['requires_serial']
+                : (bool) ($template->requires_serial ?? false),
+            'min_order_qty' => array_key_exists('min_order_qty', $data)
+                ? $data['min_order_qty']
+                : ($template->min_order_qty ?? null),
+            'order_multiple' => array_key_exists('order_multiple', $data)
+                ? $data['order_multiple']
+                : ($template->order_multiple ?? null),
+        ];
+
+        // Optional physical/weight fields when both sides have columns
+        foreach (['weight_net', 'weight_gross', 'weight_uom_code', 'volume', 'volume_uom_code'] as $field) {
+            if (array_key_exists($field, $data)) {
+                $payload[$field] = $data[$field];
+            } elseif (Schema::hasColumn('product_variants', $field) && Schema::hasColumn('product_templates', $field)) {
+                $payload[$field] = $template->{$field} ?? null;
+            }
+        }
+
+        return $payload;
+    }
+
     private function createVariantInternal(ProductTemplate $template, array $data): ProductVariant
     {
         $tenantId = TenantContext::getInstance()->getTenantId();
@@ -93,9 +132,11 @@ trait ProductCatalogServiceBodyP5
             }
         }
 
-        return DB::transaction(function () use ($tenantId, $template, $data, $attrLines) {
+        $inherited = $this->inheritTemplateDefaults($template, $data);
+
+        return DB::transaction(function () use ($tenantId, $template, $data, $attrLines, $inherited) {
             try {
-                $variant = ProductVariant::create([
+                $create = [
                     'product_variant_id' => (string) Str::uuid(),
                     'tenant_id' => $tenantId,
                     'product_template_id' => $template->product_template_id,
@@ -103,16 +144,23 @@ trait ProductCatalogServiceBodyP5
                     'barcode' => $data['barcode'] ?? null,
                     'name_override' => $data['name_override'] ?? null,
                     'is_active' => array_key_exists('is_active', $data) ? (bool) $data['is_active'] : true,
-                    'is_stockable' => array_key_exists('is_stockable', $data) ? $data['is_stockable'] : $template->is_stockable,
-                    'valuation_method' => $data['valuation_method'] ?? null,
-                    'requires_batch' => (bool) ($data['requires_batch'] ?? false),
-                    'requires_serial' => (bool) ($data['requires_serial'] ?? false),
-                    'min_order_qty' => $data['min_order_qty'] ?? null,
-                    'order_multiple' => $data['order_multiple'] ?? null,
+                    'is_stockable' => $inherited['is_stockable'],
+                    'valuation_method' => $inherited['valuation_method'],
+                    'requires_batch' => $inherited['requires_batch'],
+                    'requires_serial' => $inherited['requires_serial'],
+                    'min_order_qty' => $inherited['min_order_qty'],
+                    'order_multiple' => $inherited['order_multiple'],
                     'image_url' => $data['image_url'] ?? null,
                     'created_by' => $this->actorId(),
                     'row_version' => 1,
-                ]);
+                ];
+                foreach (['weight_net', 'weight_gross', 'weight_uom_code', 'volume', 'volume_uom_code'] as $field) {
+                    if (array_key_exists($field, $inherited) && Schema::hasColumn('product_variants', $field)) {
+                        $create[$field] = $inherited[$field];
+                    }
+                }
+
+                $variant = ProductVariant::create($create);
             } catch (QueryException $e) {
                 $this->rethrowUniqueAsValidation($e, 'SKU تکراری است.');
             }
