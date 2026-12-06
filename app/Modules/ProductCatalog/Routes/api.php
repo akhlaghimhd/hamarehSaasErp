@@ -14,6 +14,9 @@ Route::middleware(['auth:sanctum', 'tenant.context', 'load.scopes'])->group(func
     Route::get('fulfillment-profiles', [ProductCatalogController::class, 'fulfillmentProfilesIndex'])
         ->middleware('permission:product-catalog.template.view');
 
+    Route::get('uom-codes', [ProductCatalogController::class, 'uomCodesIndex'])
+        ->middleware('permission:product-catalog.template.view');
+
     Route::get('categories', [ProductCatalogController::class, 'categoriesIndex'])
         ->middleware('permission:product-catalog.category.view');
     Route::post('categories', [ProductCatalogController::class, 'categoriesStore'])
