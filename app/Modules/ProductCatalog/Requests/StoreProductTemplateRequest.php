@@ -2,7 +2,9 @@
 
 namespace App\Modules\ProductCatalog\Requests;
 
+use App\Modules\ProductCatalog\Services\ProductUomCatalog;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 class StoreProductTemplateRequest extends FormRequest
 {
@@ -28,7 +30,7 @@ class StoreProductTemplateRequest extends FormRequest
             'is_subscription' => ['nullable', 'boolean'],
             'is_bundle' => ['nullable', 'boolean'],
             'lifecycle_status' => ['nullable', 'integer', 'in:1,2,3,4'],
-            'base_uom_code' => ['nullable', 'string', 'max:20'],
+            'base_uom_code' => ['nullable', 'string', 'max:20', Rule::in(ProductUomCatalog::codes())],
             'tax_category_code' => ['nullable', 'string', 'max:50'],
             'default_fulfillment_profile' => ['nullable', 'integer', 'in:1,2,3,4,5'],
             'create_default_variant' => ['nullable', 'boolean'],
