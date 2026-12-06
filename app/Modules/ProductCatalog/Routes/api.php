@@ -2,6 +2,7 @@
 
 use App\Modules\ProductCatalog\Controllers\ProductCatalogController;
 use App\Modules\ProductCatalog\Controllers\ProductBundleController;
+use App\Modules\ProductCatalog\Controllers\ProductCatalogExportController;
 use App\Modules\ProductCatalog\Controllers\ProductCatalogUomController;
 use App\Modules\ProductCatalog\Controllers\ProductVariantImageController;
 use Illuminate\Support\Facades\Route;
@@ -29,6 +30,8 @@ Route::middleware(['auth:sanctum', 'tenant.context', 'load.scopes'])->group(func
         ->middleware('permission:product-catalog.category.delete');
 
     Route::get('templates', [ProductCatalogController::class, 'templatesIndex'])
+        ->middleware('permission:product-catalog.template.view');
+    Route::get('templates/export.csv', [ProductCatalogExportController::class, 'templatesCsv'])
         ->middleware('permission:product-catalog.template.view');
     Route::post('templates', [ProductCatalogController::class, 'templatesStore'])
         ->middleware('permission:product-catalog.template.create');
