@@ -545,4 +545,38 @@ class ProductCatalogController extends Controller
             'data' => $data,
         ]);
     }
+
+    public function templateCategoriesIndex(string $productTemplateId): JsonResponse
+    {
+        try {
+            $data = $this->service->listTemplateCategories($productTemplateId);
+        } catch (\InvalidArgumentException $e) {
+            return response()->json(['status' => 'error', 'message' => $e->getMessage()], 422);
+        }
+
+        return response()->json(['status' => 'success', 'data' => $data]);
+    }
+
+    public function templateCategoriesSync(string $productTemplateId, Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'categories' => ['required', 'array'],
+            'categories.*.product_category_id' => ['required', 'uuid'],
+            'categories.*.is_primary' => ['nullable', 'boolean'],
+        ]);
+        try {
+            $data = $this->service->syncTemplateCategories(
+                $productTemplateId,
+                $validated['categories']
+            );
+        } catch (\InvalidArgumentException $e) {
+            return response()->json(['status' => 'error', 'message' => $e->getMessage()], 422);
+        }
+
+        return response()->json([
+            'status' => 'success',
+            'message' => 'دسته‌های قالب ذخیره شد.',
+            'data' => $data,
+        ]);
+    }
 }
