@@ -9,6 +9,7 @@ use App\Modules\ProductCatalog\Controllers\ProductCatalogImportController;
 use App\Modules\ProductCatalog\Controllers\ProductCatalogKindController;
 use App\Modules\ProductCatalog\Controllers\ProductCatalogOfferingController;
 use App\Modules\ProductCatalog\Controllers\ProductCatalogPlanningController;
+use App\Modules\ProductCatalog\Controllers\ProductCatalogSpecController;
 use App\Modules\ProductCatalog\Controllers\ProductCatalogTagController;
 use App\Modules\ProductCatalog\Controllers\ProductCatalogUomController;
 use App\Modules\ProductCatalog\Controllers\ProductCatalogValuationController;
@@ -79,6 +80,11 @@ Route::middleware(['auth:sanctum', 'tenant.context', 'load.scopes'])->group(func
         ->middleware('permission:product-catalog.template.update');
     Route::delete('templates/{productTemplateId}/force', [ProductCatalogController::class, 'templatesForceDestroy'])
         ->middleware('permission:product-catalog.template.delete');
+
+    Route::get('templates/{productTemplateId}/specs', [ProductCatalogSpecController::class, 'index'])
+        ->middleware('permission:product-catalog.template.view');
+    Route::put('templates/{productTemplateId}/specs', [ProductCatalogSpecController::class, 'sync'])
+        ->middleware('permission:product-catalog.template.update');
 
     Route::get('variants', [ProductCatalogController::class, 'variantsIndex'])
         ->middleware('permission:product-catalog.variant.view');
