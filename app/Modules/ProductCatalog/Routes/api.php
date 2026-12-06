@@ -14,6 +14,7 @@ use App\Modules\ProductCatalog\Controllers\ProductCatalogManufacturingLinkContro
 use App\Modules\ProductCatalog\Controllers\ProductCatalogMediaController;
 use App\Modules\ProductCatalog\Controllers\ProductCatalogOfferingController;
 use App\Modules\ProductCatalog\Controllers\ProductCatalogPlanningController;
+use App\Modules\ProductCatalog\Controllers\ProductCatalogPricingLinkController;
 use App\Modules\ProductCatalog\Controllers\ProductCatalogShareController;
 use App\Modules\ProductCatalog\Controllers\ProductCatalogSpecController;
 use App\Modules\ProductCatalog\Controllers\ProductCatalogTagController;
@@ -126,6 +127,13 @@ Route::middleware(['auth:sanctum', 'tenant.context', 'load.scopes'])->group(func
     Route::get('bom-versions/{bomId}/components', [ProductCatalogManufacturingLinkController::class, 'bomComponents'])
         ->middleware('permission:product-catalog.template.view');
     Route::get('templates/{productTemplateId}/production-orders', [ProductCatalogManufacturingLinkController::class, 'productionOrders'])
+        ->middleware('permission:product-catalog.template.view');
+
+    Route::get('templates/{productTemplateId}/pricing-summary', [ProductCatalogPricingLinkController::class, 'summary'])
+        ->middleware('permission:product-catalog.template.view');
+    Route::get('templates/{productTemplateId}/price-lines', [ProductCatalogPricingLinkController::class, 'lines'])
+        ->middleware('permission:product-catalog.template.view');
+    Route::get('templates/{productTemplateId}/quantity-breaks', [ProductCatalogPricingLinkController::class, 'quantityBreaks'])
         ->middleware('permission:product-catalog.template.view');
 
     Route::post('templates/{productTemplateId}/request-approval', [ProductCatalogApprovalController::class, 'requestApproval'])
