@@ -90,7 +90,7 @@ class ProductAttributeService
     {
         ProductTemplate::where('product_template_id', $templateId)->firstOrFail();
         $links = ProductTemplateAttribute::where('product_template_id', $templateId)
-            ->orderBy('sort_order')
+            ->orderBy('sequence')
             ->get();
 
         $attrs = ProductAttribute::with('values')->get()->keyBy('product_attribute_id');
@@ -116,7 +116,7 @@ class ProductAttributeService
                 'name' => $attr?->name,
                 'input_type' => $attr?->input_type,
                 'is_variant' => (bool) ($attr?->is_variant ?? true),
-                'sort_order' => $link->sort_order,
+                'sort_order' => (int) ($link->sequence ?? 0),
                 'values' => $values->map(function (ProductAttributeValue $v) use ($selected) {
                     return [
                         'product_attribute_value_id' => $v->product_attribute_value_id,
@@ -150,7 +150,7 @@ class ProductAttributeService
                     'tenant_id' => $tenantId,
                     'product_template_id' => $templateId,
                     'product_attribute_id' => $attrId,
-                    'sort_order' => $sort++,
+                    'sequence' => $sort++,
                     'row_version' => 1,
                 ]);
                 foreach ($line['value_ids'] ?? [] as $valId) {
@@ -219,7 +219,7 @@ class ProductAttributeService
         }
 
         return DB::transaction(function () use ($template, $tenantId, $combos, $templateId) {
-                       $created = 0;
+            $created = 0;
             $skipped = 0;
             $out = [];
             foreach ($combos as $combo) {
