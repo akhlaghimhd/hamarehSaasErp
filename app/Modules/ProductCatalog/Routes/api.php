@@ -10,6 +10,7 @@ use App\Modules\ProductCatalog\Controllers\ProductCatalogExportController;
 use App\Modules\ProductCatalog\Controllers\ProductCatalogGenerateController;
 use App\Modules\ProductCatalog\Controllers\ProductCatalogImportController;
 use App\Modules\ProductCatalog\Controllers\ProductCatalogKindController;
+use App\Modules\ProductCatalog\Controllers\ProductCatalogManufacturingLinkController;
 use App\Modules\ProductCatalog\Controllers\ProductCatalogMediaController;
 use App\Modules\ProductCatalog\Controllers\ProductCatalogOfferingController;
 use App\Modules\ProductCatalog\Controllers\ProductCatalogPlanningController;
@@ -117,6 +118,15 @@ Route::middleware(['auth:sanctum', 'tenant.context', 'load.scopes'])->group(func
         ->middleware('permission:product-catalog.template.view');
     Route::post('templates/{productTemplateId}/extensions', [ProductCatalogShareController::class, 'createExtension'])
         ->middleware('permission:product-catalog.template.create');
+
+    Route::get('templates/{productTemplateId}/manufacturing-summary', [ProductCatalogManufacturingLinkController::class, 'summary'])
+        ->middleware('permission:product-catalog.template.view');
+    Route::get('templates/{productTemplateId}/bom-versions', [ProductCatalogManufacturingLinkController::class, 'bomVersions'])
+        ->middleware('permission:product-catalog.template.view');
+    Route::get('bom-versions/{bomId}/components', [ProductCatalogManufacturingLinkController::class, 'bomComponents'])
+        ->middleware('permission:product-catalog.template.view');
+    Route::get('templates/{productTemplateId}/production-orders', [ProductCatalogManufacturingLinkController::class, 'productionOrders'])
+        ->middleware('permission:product-catalog.template.view');
 
     Route::post('templates/{productTemplateId}/request-approval', [ProductCatalogApprovalController::class, 'requestApproval'])
         ->middleware('permission:product-catalog.template.update');
