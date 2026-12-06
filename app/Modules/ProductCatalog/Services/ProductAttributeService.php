@@ -169,7 +169,17 @@ class ProductAttributeService
         });
     }
 
-    public function generateVariants(string $templateId): array
+    /**
+     * @param  array{
+     *   barcode_from_sku?: bool,
+     *   min_order_qty?: float|int|null,
+     *   order_multiple?: float|int|null,
+     *   weight_net?: float|int|null,
+     *   weight_gross?: float|int|null,
+     *   weight_uom_code?: string|null
+     * }  $options  PC-DEBT-B05 defaults applied to each generated variant
+     */
+    public function generateVariants(string $templateId, array $options = []): array
     {
         $template = ProductTemplate::where('product_template_id', $templateId)->firstOrFail();
         $tenantId = TenantContext::getInstance()->getTenantId();
@@ -180,6 +190,10 @@ class ProductAttributeService
         $matrix = $this->getTemplateMatrix($templateId);
         $dims = [];
         foreach ($matrix as $line) {
+            // B01-lite: only variant axes multiply SKUs
+            if (array_key_exists('is_variant', $line) && ! (bool) $line['is_variant']) {
+                continue;
+            }
             $selected = array_values(array_filter($line['values'] ?? [], fn ($v) => ! empty($v['selected'])));
             if (count($selected) === 0) {
                 continue;
@@ -191,7 +205,7 @@ class ProductAttributeService
         }
         if (count($dims) === 0) {
             throw new \InvalidArgumentException(
-                'برای تولید خودکار واحد فروش، در ماتریس ویژگی حداقل یک ویژگی با مقدار انتخاب‌شده لازم است. '
+                'برای تولید خودکار واحد فروش، در ماتریس ویژگی حداقل یک ویژگی variant با مقدار انتخاب‌شده لازم است. '
                 .'یا از «ثبت دستی» در تب واحدهای فروش استفاده کنید.'
             );
         }
@@ -218,7 +232,31 @@ class ProductAttributeService
             }
         }
 
-        return DB::transaction(function () use ($template, $tenantId, $combos, $templateId) {
+        $barcodeFromSku = (bool) ($options['barcode_from_sku'] ?? false);
+        $minOrder = array_key_exists('min_order_qty', $options) && $options['min_order_qty'] !== null
+            ? (float) $options['min_order_qty'] : null;
+        $orderMultiple = array_key_exists('order_multiple', $options) && $options['order_multiple'] !== null
+            ? (float) $options['order_multiple'] : null;
+        $weightNet = array_key_exists('weight_net', $options) && $options['weight_net'] !== null
+            ? (float) $options['weight_net'] : null;
+        $weightGross = array_key_exists('weight_gross', $options) && $options['weight_gross'] !== null
+            ? (float) $options['weight_gross'] : null;
+        $weightUom = isset($options['weight_uom_code']) && $options['weight_uom_code'] !== null && $options['weight_uom_code'] !== ''
+            ? strtoupper(substr((string) $options['weight_uom_code'], 0, 16))
+            : null;
+
+        return DB::transaction(function () use (
+            $template,
+            $tenantId,
+            $combos,
+            $templateId,
+            $barcodeFromSku,
+            $minOrder,
+            $orderMultiple,
+            $weightNet,
+            $weightGross,
+            $weightUom
+        ) {
             $created = 0;
             $skipped = 0;
             $out = [];
@@ -247,20 +285,36 @@ class ProductAttributeService
                     $sku = substr($baseSku, 0, 56).'-'.Str::lower(Str::random(6));
                 }
 
-                $variantId = (string) Str::uuid();
-                $variant = ProductVariant::create([
-                    'product_variant_id' => $variantId,
+                $variantPayload = [
+                    'product_variant_id' => (string) Str::uuid(),
                     'tenant_id' => $tenantId,
                     'product_template_id' => $templateId,
                     'sku' => $sku,
-                    'barcode' => null,
+                    'barcode' => $barcodeFromSku ? $sku : null,
                     'name_override' => mb_substr(implode(' / ', $names), 0, 200),
                     'is_active' => true,
                     'is_stockable' => (bool) ($template->is_stockable ?? true),
                     'requires_batch' => false,
                     'requires_serial' => false,
                     'row_version' => 1,
-                ]);
+                ];
+                if ($minOrder !== null) {
+                    $variantPayload['min_order_qty'] = $minOrder;
+                }
+                if ($orderMultiple !== null) {
+                    $variantPayload['order_multiple'] = $orderMultiple;
+                }
+                if ($weightNet !== null) {
+                    $variantPayload['weight_net'] = $weightNet;
+                }
+                if ($weightGross !== null) {
+                    $variantPayload['weight_gross'] = $weightGross;
+                }
+                if ($weightUom !== null) {
+                    $variantPayload['weight_uom_code'] = $weightUom;
+                }
+
+                $variant = ProductVariant::create($variantPayload);
 
                 foreach ($combo as $val) {
                     ProductVariantAttributeValue::create([
@@ -276,8 +330,11 @@ class ProductAttributeService
                 $out[] = [
                     'product_variant_id' => $variant->product_variant_id,
                     'sku' => $variant->sku,
+                    'barcode' => $variant->barcode,
                     'name_override' => $variant->name_override,
                     'is_active' => $variant->is_active,
+                    'min_order_qty' => $variant->min_order_qty,
+                    'weight_net' => $variant->weight_net,
                 ];
             }
 
