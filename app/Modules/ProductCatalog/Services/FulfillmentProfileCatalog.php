@@ -9,6 +9,16 @@ namespace App\Modules\ProductCatalog\Services;
  */
 class FulfillmentProfileCatalog
 {
+    public const SHIP = 1;
+
+    public const PICKUP = 2;
+
+    public const DIGITAL = 3;
+
+    public const SERVICE = 4;
+
+    public const DROPSHIP = 5;
+
     /** @var array<int, array{id: int, code: string, label_fa: string, label_en: string}> */
     private const PROFILES = [
         1 => [
@@ -75,9 +85,27 @@ class FulfillmentProfileCatalog
     }
 
     /**
+     * Suggest default profile from capability flags when caller omits one (A01-lite).
+     * Priority: service > digital/license/subscription > ship.
+     *
+     * @param  array{is_service?: bool, is_digital?: bool, is_license?: bool, is_subscription?: bool}  $flags
+     */
+    public static function defaultForFlags(array $flags): int
+    {
+        if (! empty($flags['is_service'])) {
+            return self::SERVICE;
+        }
+        if (! empty($flags['is_digital']) || ! empty($flags['is_license']) || ! empty($flags['is_subscription'])) {
+            return self::DIGITAL;
+        }
+
+        return self::SHIP;
+    }
+
+    /**
      * @throws \InvalidArgumentException
      */
-    public static function assertValid(?int $id): void
+    static function assertValid(?int $id): void
     {
         if ($id === null) {
             return;
