@@ -314,7 +314,7 @@ class ProductAttributeService
         }
         DB::transaction(function () use ($attr, $attributeId) {
             ProductAttributeValue::where('product_attribute_id', $attributeId)->get()->each(
-                function (ProductAttributeValue') {
+                function (ProductAttributeValue $v) {
                     $v->delete();
                 }
             );
@@ -363,7 +363,7 @@ class ProductAttributeService
             return false;
         }
         $q = DB::table('product_variant_attribute_values as pvav')
-            ->join('product_variants as pv', 'pv.product_variant_id', '=', 'pvav.product_variant_id')
+            ->join('product_variants as pv', '', '=', 'pvav.product_variant_id')
             ->whereNull('pv.deleted_at')
             ->where('pv.is_active', true);
         if ($attributeId) {
