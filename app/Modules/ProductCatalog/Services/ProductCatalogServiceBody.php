@@ -480,6 +480,19 @@ trait ProductCatalogServiceBody
             $this->attachVariantAttributeValues(collect([$fresh]));
         }
 
+        OutboxPublisher::publish(
+            (string) $variant->tenant_id,
+            'product_variant',
+            (string) $variant->product_variant_id,
+            'product_catalog.variant.updated.v1',
+            [
+                'product_variant_id' => $variant->product_variant_id,
+                'product_template_id' => $variant->product_template_id,
+                'sku' => $fresh?->sku ?? $variant->sku,
+                'row_version' => $fresh?->row_version ?? $variant->row_version,
+            ]
+        );
+
         return $fresh;
     }
 
@@ -540,7 +553,6 @@ trait ProductCatalogServiceBody
 
     private function assertNoOpenDocumentOnVariant(string $variantId, bool $includeSoftDeletedDocs = false): void
     {
-        // PC-DEBT-H01: sales, stock, pricing, BOM, purchase blockers.
         CrossModuleVariantUsageGuard::assertSafeToRemove($variantId, $includeSoftDeletedDocs);
     }
 
