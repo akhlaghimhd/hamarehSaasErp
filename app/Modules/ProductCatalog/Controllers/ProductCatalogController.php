@@ -14,6 +14,7 @@ use App\Modules\ProductCatalog\Requests\UpdateProductCategoryRequest;
 use App\Modules\ProductCatalog\Requests\UpdateProductTemplateRequest;
 use App\Modules\ProductCatalog\Requests\UpdateProductVariantRequest;
 use App\Modules\ProductCatalog\Services\FulfillmentProfileCatalog;
+use App\Modules\ProductCatalog\Services\ProductUomCatalog;
 use App\Modules\ProductCatalog\Services\ManufacturableBomGate;
 use App\Modules\ProductCatalog\Services\ProductAttributeService;
 use App\Modules\ProductCatalog\Services\ProductCatalogService;
@@ -33,6 +34,14 @@ class ProductCatalogController extends Controller
         return response()->json([
             'status' => 'success',
             'data' => FulfillmentProfileCatalog::all(),
+        ]);
+    }
+
+    public function uomCodesIndex(): JsonResponse
+    {
+        return response()->json([
+            'status' => 'success',
+            'data' => ProductUomCatalog::all(),
         ]);
     }
 
@@ -109,7 +118,6 @@ class ProductCatalogController extends Controller
                 'is_subscription' => (bool) ($data['is_subscription'] ?? false),
                 'is_manufacturable' => (bool) ($data['is_manufacturable'] ?? false),
             ]);
-            // D05: active+manufacturable enforced on update (create stays draft-friendly).
             if (! array_key_exists('default_fulfillment_profile', $data) || $data['default_fulfillment_profile'] === null) {
                 $data['default_fulfillment_profile'] = FulfillmentProfileCatalog::defaultForFlags([
                     'is_service' => (bool) ($data['is_service'] ?? false),
@@ -121,6 +129,10 @@ class ProductCatalogController extends Controller
             FulfillmentProfileCatalog::assertValid(
                 isset($data['default_fulfillment_profile']) ? (int) $data['default_fulfillment_profile'] : null
             );
+            if (array_key_exists('base_uom_code', $data) && $data['base_uom_code'] !== null) {
+                $data['base_uom_code'] = ProductUomCatalog::normalize((string) $data['base_uom_code']);
+            }
+            ProductUomCatalog::assertValid($data['base_uom_code'] ?? null);
             $item = $this->service->createTemplate($data);
         } catch (\InvalidArgumentException $e) {
             return response()->json(['status' => 'error', 'message' => $e->getMessage()], 422);
@@ -170,6 +182,10 @@ class ProductCatalogController extends Controller
                 'is_manufacturable' => $mfg,
             ]);
             ManufacturableBomGate::assertAllowsActiveManufacturable($productTemplateId, $mfg, $life);
+            if (array_key_exists('base_uom_code', $data) && $data['base_uom_code'] !== null) {
+                $data['base_uom_code'] = ProductUomCatalog::normalize((string) $data['base_uom_code']);
+                ProductUomCatalog::assertValid($data['base_uom_code']);
+            }
             $item = $this->service->updateTemplate($productTemplateId, $data);
         } catch (\RuntimeException $e) {
             if ($e->getCode() === 409) {
