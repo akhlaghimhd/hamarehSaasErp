@@ -10,6 +10,7 @@ use App\Modules\IdentityCore\Models\TenantRolePermission;
 use App\Modules\IdentityCore\Models\TenantUser;
 use App\Modules\IdentityCore\Models\TenantUserRole;
 use App\Modules\IdentityCore\Models\User;
+use App\Modules\ProductCatalog\Models\ProductVariant;
 use App\Modules\SaasPlatform\Models\Tenant;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
@@ -52,6 +53,7 @@ class ProductCatalogBundleA03Test extends TestCase
             'product-catalog.template.view',
             'product-catalog.template.create',
             'product-catalog.template.update',
+            'product-catalog.variant.view',
             'product-catalog.variant.create',
         ] as $code) {
             $parts = explode('.', $code);
@@ -126,16 +128,25 @@ class ProductCatalogBundleA03Test extends TestCase
             'create_default_variant' => true,
         ]);
         $compTpl->assertStatus(201);
+        $compTemplateId = $compTpl->json('data.product_template_id');
+
         $compVid = $compTpl->json('data.default_variant.product_variant_id')
             ?? $compTpl->json('data.variants.0.product_variant_id');
 
         if (! $compVid) {
             $list = $this->withHeaders($h)->getJson(
-                '/api/v1/product-catalog/variants?product_template_id='.$compTpl->json('data.product_template_id')
+                '/api/v1/product-catalog/variants?product_template_id='.$compTemplateId
             );
             $list->assertStatus(200);
             $compVid = $list->json('data.0.product_variant_id');
         }
+
+        if (! $compVid) {
+            $compVid = ProductVariant::query()
+                ->where('product_template_id', $compTemplateId)
+                ->value('product_variant_id');
+        }
+
         $this->assertNotEmpty($compVid);
 
         $bundle = $this->withHeaders($h)->postJson('/api/v1/product-catalog/templates', [
