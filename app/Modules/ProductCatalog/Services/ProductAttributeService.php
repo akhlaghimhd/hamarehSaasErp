@@ -2,8 +2,6 @@
 
 namespace App\Modules\ProductCatalog\Services;
 
-// AttributeCombinationPolicy + ComboExclusionPolicy in same namespace
-
 use App\Base\Context\TenantContext;
 use App\Modules\ProductCatalog\Models\ProductAttribute;
 use App\Modules\ProductCatalog\Models\ProductAttributeValue;
@@ -13,6 +11,7 @@ use App\Modules\ProductCatalog\Models\ProductTemplateAttributeValue;
 use App\Modules\ProductCatalog\Models\ProductVariant;
 use App\Modules\ProductCatalog\Models\ProductVariantAttributeValue;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 
 /**
@@ -20,7 +19,6 @@ use Illuminate\Support\Str;
  */
 class ProductAttributeService
 {
-    /** Hard ceiling on cartesian product size (DoS / timeout guard). */
     private const MAX_GENERATED_COMBOS = 500;
 
     public function listAttributes(bool $withValues = true, bool $onlyTrashed = false)
@@ -51,18 +49,48 @@ class ProductAttributeService
             throw new \InvalidArgumentException('کد ویژگی تکراری است.');
         }
 
-        return ProductAttribute::create([
+        $inputType = $data['input_type'] ?? $data['display_type'] ?? 'select';
+        $usage = isset($data['usage_kind']) ? strtolower(trim((string) $data['usage_kind'])) : null;
+        if ($usage !== null && ! in_array($usage, ['axis', 'spec'], true)) {
+            throw new \InvalidArgumentException('usage_kind باید axis یا spec باشد.');
+        }
+        $isVariant = array_key_exists('is_variant', $data)
+            ? (bool) $data['is_variant']
+            : ($usage !== 'spec');
+        if ($usage === null) {
+            $usage = $isVariant ? 'axis' : 'spec';
+        } else {
+            $isVariant = $usage !== 'spec';
+        }
+
+        $payload = [
             'product_attribute_id' => (string) Str::uuid(),
             'tenant_id' => $tenantId,
             'code' => $data['code'],
             'name' => $data['name'],
-            'input_type' => $data['input_type'] ?? 'select',
-            'is_variant' => array_key_exists('is_variant', $data) ? (bool) $data['is_variant'] : true,
-            'is_required' => array_key_exists('is_required', $data) ? (bool) $data['is_required'] : false,
             'is_active' => array_key_exists('is_active', $data) ? (bool) $data['is_active'] : true,
             'sort_order' => (int) ($data['sort_order'] ?? 0),
             'row_version' => 1,
-        ]);
+        ];
+
+        // Persist only columns that exist (schema evolved across W1 / B01).
+        if (Schema::hasColumn('product_attributes', 'input_type')) {
+            $payload['input_type'] = $inputType;
+        }
+        if (Schema::hasColumn('product_attributes', 'display_type')) {
+            $payload['display_type'] = $inputType;
+        }
+        if (Schema::hasColumn('product_attributes', 'is_variant')) {
+            $payload['is_variant'] = $isVariant;
+        }
+        if (Schema::hasColumn('product_attributes', 'usage_kind')) {
+            $payload['usage_kind'] = $usage;
+        }
+        if (Schema::hasColumn('product_attributes', 'is_required')) {
+            $payload['is_required'] = array_key_exists('is_required', $data) ? (bool) $data['is_required'] : false;
+        }
+
+        return ProductAttribute::create($payload);
     }
 
     public function createAttributeValue(string $attributeId, array $data): ProductAttributeValue
@@ -73,17 +101,26 @@ class ProductAttributeService
             throw new \InvalidArgumentException('کد مقدار ویژگی تکراری است.');
         }
 
-        return ProductAttributeValue::create([
+        $payload = [
             'product_attribute_value_id' => (string) Str::uuid(),
             'tenant_id' => $tenantId,
             'product_attribute_id' => $attributeId,
             'code' => $data['code'],
             'name' => $data['name'],
-            'hex_color' => $data['hex_color'] ?? null,
             'sort_order' => (int) ($data['sort_order'] ?? 0),
             'is_active' => array_key_exists('is_active', $data) ? (bool) $data['is_active'] : true,
             'row_version' => 1,
-        ]);
+        ];
+
+        $hex = $data['hex_color'] ?? $data['color_hex'] ?? null;
+        if (Schema::hasColumn('product_attribute_values', 'hex_color')) {
+            $payload['hex_color'] = $hex;
+        }
+        if (Schema::hasColumn('product_attribute_values', 'color_hex')) {
+            $payload['color_hex'] = $hex;
+        }
+
+        return ProductAttributeValue::create($payload);
     }
 
     public function getTemplateMatrix(string $templateId): array
@@ -109,20 +146,23 @@ class ProductAttributeService
                 ->pluck('product_attribute_value_id')
                 ->all();
             $values = $valuesByAttr[$link->product_attribute_id] ?? collect();
+            $isVariant = (bool) ($attr?->is_variant ?? true);
+            $usage = $attr?->usage_kind ?? ($isVariant ? 'axis' : 'spec');
 
             return [
                 'product_attribute_id' => $link->product_attribute_id,
                 'code' => $attr?->code,
                 'name' => $attr?->name,
-                'input_type' => $attr?->input_type,
-                'is_variant' => (bool) ($attr?->is_variant ?? true),
+                'input_type' => $attr?->input_type ?? $attr?->display_type,
+                'is_variant' => $isVariant,
+                'usage_kind' => $usage,
                 'sort_order' => (int) ($link->sequence ?? 0),
                 'values' => $values->map(function (ProductAttributeValue $v) use ($selected) {
                     return [
                         'product_attribute_value_id' => $v->product_attribute_value_id,
                         'code' => $v->code,
                         'name' => $v->name,
-                        'hex_color' => $v->hex_color,
+                        'hex_color' => $v->hex_color ?? $v->color_hex ?? null,
                         'selected' => in_array($v->product_attribute_value_id, $selected, true),
                     ];
                 })->values()->all(),
@@ -177,7 +217,7 @@ class ProductAttributeService
      *   weight_net?: float|int|null,
      *   weight_gross?: float|int|null,
      *   weight_uom_code?: string|null
-     * }  $options  PC-DEBT-B05 defaults applied to each generated variant
+     * }  $options
      */
     public function generateVariants(string $templateId, array $options = []): array
     {
@@ -190,7 +230,9 @@ class ProductAttributeService
         $matrix = $this->getTemplateMatrix($templateId);
         $dims = [];
         foreach ($matrix as $line) {
-            // B01-lite: only variant axes multiply SKUs
+            if (($line['usage_kind'] ?? null) === 'spec') {
+                continue;
+            }
             if (array_key_exists('is_variant', $line) && ! (bool) $line['is_variant']) {
                 continue;
             }
@@ -416,7 +458,7 @@ class ProductAttributeService
 
     private function attributeUsedOnActiveVariant(?string $attributeId, ?string $valueId): bool
     {
-        if (! \Illuminate\Support\Facades\Schema::hasTable('product_variant_attribute_values')) {
+        if (! Schema::hasTable('product_variant_attribute_values')) {
             return false;
         }
         $q = DB::table('product_variant_attribute_values as pvav')
@@ -435,7 +477,7 @@ class ProductAttributeService
 
     private function purgeOrphanVariantAttributeLinks(?string $attributeId, ?string $valueId): void
     {
-        if (! \Illuminate\Support\Facades\Schema::hasTable('product_variant_attribute_values')) {
+        if (! Schema::hasTable('product_variant_attribute_values')) {
             return;
         }
         $q = DB::table('product_variant_attribute_values');
@@ -451,21 +493,38 @@ class ProductAttributeService
     public function updateAttribute(string $attributeId, array $data): ProductAttribute
     {
         $attr = ProductAttribute::where('product_attribute_id', $attributeId)->firstOrFail();
-        if (isset($data['code']) && $data['code'] !== $attr->code) {
-            if (ProductAttribute::where('code', $data['code'])->where('product_attribute_id', '!=', $attributeId)->exists()) {
-                throw new \InvalidArgumentException('کد ویژگی تکراری است.');
+        $fill = [];
+        foreach (['code', 'name', 'sort_order', 'is_active', 'is_required'] as $k) {
+            if (array_key_exists($k, $data)) {
+                $fill[$k] = $data[$k];
             }
         }
-        $attr->fill([
-            'code' => $data['code'] ?? $attr->code,
-            'name' => $data['name'] ?? $attr->name,
-            'input_type' => $data['input_type'] ?? $attr->input_type,
-            'is_variant' => array_key_exists('is_variant', $data) ? (bool) $data['is_variant'] : $attr->is_variant,
-            'is_required' => array_key_exists('is_required', $data) ? (bool) $data['is_required'] : $attr->is_required,
-            'is_active' => array_key_exists('is_active', $data) ? (bool) $data['is_active'] : $attr->is_active,
-            'sort_order' => array_key_exists('sort_order', $data) ? (int) $data['sort_order'] : $attr->sort_order,
-            'row_version' => ((int) ($attr->row_version ?? 1)) + 1,
-        ]);
+        if (array_key_exists('input_type', $data) || array_key_exists('display_type', $data)) {
+            $t = $data['input_type'] ?? $data['display_type'];
+            if (Schema::hasColumn('product_attributes', 'input_type')) {
+                $fill['input_type'] = $t;
+            }
+            if (Schema::hasColumn('product_attributes', 'display_type')) {
+                $fill['display_type'] = $t;
+            }
+        }
+        if (array_key_exists('usage_kind', $data) || array_key_exists('is_variant', $data)) {
+            $usage = isset($data['usage_kind']) ? strtolower((string) $data['usage_kind']) : null;
+            $isVariant = array_key_exists('is_variant', $data) ? (bool) $data['is_variant'] : null;
+            if ($usage !== null) {
+                $isVariant = $usage !== 'spec';
+            } elseif ($isVariant !== null) {
+                $usage = $isVariant ? 'axis' : 'spec';
+            }
+            if ($usage !== null && Schema::hasColumn('product_attributes', 'usage_kind')) {
+                $fill['usage_kind'] = $usage;
+            }
+            if ($isVariant !== null && Schema::hasColumn('product_attributes', 'is_variant')) {
+                $fill['is_variant'] = $isVariant;
+            }
+        }
+        $fill['row_version'] = ((int) ($attr->row_version ?? 1)) + 1;
+        $attr->fill($fill);
         $attr->save();
 
         return $attr->fresh();
