@@ -65,11 +65,11 @@ class ProductTemplate extends Model
         'license_term_days',
         'digital_delivery_channel',
         'digital_asset_ref',
-        // planning (D06/D07)
+        // planning (D06/D07) — column names match migration
         'planning_strategy',
-        'procurement_lead_time_days',
+        'lead_time_days',
         'safety_stock_qty',
-        'reorder_point',
+        'reorder_point_qty',
         // F01 company visibility
         'company_scope_mode',
         // F03 shared catalog
@@ -107,9 +107,9 @@ class ProductTemplate extends Model
             'subscription_trial_days' => 'integer',
             'license_term_days' => 'integer',
             'planning_strategy' => 'integer',
-            'procurement_lead_time_days' => 'integer',
+            'lead_time_days' => 'integer',
             'safety_stock_qty' => 'decimal:4',
-            'reorder_point' => 'decimal:4',
+            'reorder_point_qty' => 'decimal:4',
             'company_scope_mode' => 'integer',
             'catalog_share_mode' => 'integer',
             'approval_status' => 'integer',
@@ -135,5 +135,10 @@ class ProductTemplate extends Model
     public function sharedFrom(): BelongsTo
     {
         return $this->belongsTo(self::class, 'shared_from_template_id', 'product_template_id');
+    }
+
+    public function bundleComponents(): HasMany
+    {
+        return $this->hasMany(ProductBundleComponent::class, 'parent_template_id', 'product_template_id');
     }
 }

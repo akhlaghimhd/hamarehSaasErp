@@ -30,6 +30,29 @@ trait ProductCatalogServiceBodyP3
                 throw new \InvalidArgumentException('کد قالب تکراری است.');
             }
         }
+
+        // Merge current values for policy checks on partial updates.
+        $merged = array_merge($template->toArray(), $data);
+        if (array_key_exists('product_kind', $data) || array_key_exists('is_bundle', $data) || array_key_exists('is_service', $data)) {
+            $merged = ProductKindPolicy::applyDefaults($merged);
+            ProductKindPolicy::assertValid($merged['product_kind'] ?? null);
+        }
+        $merged = ProductOfferingMetadataPolicy::applyDefaults($merged);
+        ProductOfferingMetadataPolicy::assertValid($merged);
+        ProductPlanningPolicy::assertValid($merged);
+
+        // Persist policy defaults that may have been filled.
+        foreach (['license_class', 'digital_delivery_channel', 'subscription_interval_unit', 'subscription_interval_count'] as $k) {
+            if (! array_key_exists($k, $data) && array_key_exists($k, $merged) && $merged[$k] !== null) {
+                // only inject when related flags turn on in this request
+            }
+            if (array_key_exists($k, $merged) && ! array_key_exists($k, $data)) {
+                if ((bool) ($data['is_license'] ?? false) || (bool) ($data['is_digital'] ?? false) || (bool) ($data['is_subscription'] ?? false)) {
+                    $data[$k] = $merged[$k];
+                }
+            }
+        }
+
         $fill = [
             'product_category_id' => array_key_exists('product_category_id', $data) ? $data['product_category_id'] : $template->product_category_id,
             'code' => $data['code'] ?? $template->code,
@@ -61,6 +84,18 @@ trait ProductCatalogServiceBodyP3
             'sales_uom_code',
             'purchase_uom_code',
             'stock_uom_code',
+            'product_kind',
+            'subscription_interval_unit',
+            'subscription_interval_count',
+            'subscription_trial_days',
+            'license_class',
+            'license_term_days',
+            'digital_delivery_channel',
+            'digital_asset_ref',
+            'planning_strategy',
+            'lead_time_days',
+            'safety_stock_qty',
+            'reorder_point_qty',
         ] as $optional) {
             if (array_key_exists($optional, $data)) {
                 $fill[$optional] = $data[$optional];
