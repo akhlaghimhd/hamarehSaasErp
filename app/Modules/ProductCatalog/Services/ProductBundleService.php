@@ -11,8 +11,9 @@ use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 
 /**
- * Bundle composition (PC-DEBT-A03 lite).
- * Parent must be is_bundle; components are sellable variants of other templates.
+ * Bundle composition (PC-DEBT-A03).
+ * Parent must be is_bundle; components are variants of other templates.
+ * expand() produces fulfillment lines for OrderManagement consumers.
  */
 class ProductBundleService
 {
@@ -29,7 +30,12 @@ class ProductBundleService
      *   sort_order: int,
      *   is_optional: bool,
      *   sku: ?string,
-     *   name: ?string
+     *   name: ?string,
+     *   component_template_id: ?string,
+     *   default_fulfillment_profile: ?int,
+     *   is_license: bool,
+     *   is_digital: bool,
+     *   is_stockable: bool
      * }>
      */
     public function listComponents(string $parentTemplateId): array
@@ -41,13 +47,14 @@ class ProductBundleService
         ProductTemplate::where('product_template_id', $parentTemplateId)->firstOrFail();
 
         return ProductBundleComponent::query()
-            ->with('componentVariant')
+            ->with(['componentVariant.template'])
             ->where('parent_template_id', $parentTemplateId)
             ->orderBy('sort_order')
             ->orderBy('created_at')
             ->get()
             ->map(function (ProductBundleComponent $row) {
                 $v = $row->componentVariant;
+                $t = $v?->template;
 
                 return [
                     'product_bundle_component_id' => $row->product_bundle_component_id,
@@ -57,9 +64,66 @@ class ProductBundleService
                     'is_optional' => (bool) $row->is_optional,
                     'sku' => $v?->sku,
                     'name' => $v?->name_override,
+                    'component_template_id' => $v?->product_template_id,
+                    'default_fulfillment_profile' => $t?->default_fulfillment_profile !== null
+                        ? (int) $t->default_fulfillment_profile
+                        : null,
+                    'is_license' => (bool) ($t?->is_license ?? false),
+                    'is_digital' => (bool) ($t?->is_digital ?? false),
+                    'is_stockable' => (bool) ($v?->is_stockable ?? $t?->is_stockable ?? true),
                 ];
             })
             ->all();
+    }
+
+    /**
+     * Expand a parent quantity into independent fulfillment lines (catalog contract).
+     * Optional components are included only when $includeOptional is true.
+     *
+     * @return list<array{
+     *   component_variant_id: string,
+     *   parent_template_id: string,
+     *   qty: float,
+     *   is_optional: bool,
+     *   sku: ?string,
+     *   name: ?string,
+     *   fulfillment_profile: ?int,
+     *   is_license: bool,
+     *   is_digital: bool,
+     *   is_stockable: bool
+     * }>
+     */
+    public function expand(string $parentTemplateId, float $parentQty = 1.0, bool $includeOptional = true): array
+    {
+        if ($parentQty <= 0) {
+            throw new \InvalidArgumentException('تعداد والد باید بزرگ‌تر از صفر باشد.');
+        }
+
+        $parent = ProductTemplate::where('product_template_id', $parentTemplateId)->firstOrFail();
+        if (! (bool) ($parent->is_bundle ?? false)) {
+            throw new \InvalidArgumentException('فقط قالب باندل قابل گسترش است.');
+        }
+
+        $lines = [];
+        foreach ($this->listComponents($parentTemplateId) as $c) {
+            if ($c['is_optional'] && ! $includeOptional) {
+                continue;
+            }
+            $lines[] = [
+                'component_variant_id' => $c['component_variant_id'],
+                'parent_template_id' => $parentTemplateId,
+                'qty' => round((float) $c['qty'] * $parentQty, 6),
+                'is_optional' => $c['is_optional'],
+                'sku' => $c['sku'],
+                'name' => $c['name'],
+                'fulfillment_profile' => $c['default_fulfillment_profile'],
+                'is_license' => $c['is_license'],
+                'is_digital' => $c['is_digital'],
+                'is_stockable' => $c['is_stockable'],
+            ];
+        }
+
+        return $lines;
     }
 
     /**

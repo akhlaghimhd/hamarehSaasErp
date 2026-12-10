@@ -200,6 +200,8 @@ Route::middleware(['auth:sanctum', 'tenant.context', 'load.scopes'])->group(func
         ->middleware('permission:product-catalog.template.view');
     Route::put('templates/{productTemplateId}/bundle-components', [ProductBundleController::class, 'sync'])
         ->middleware('permission:product-catalog.template.update');
+    Route::get('templates/{productTemplateId}/bundle-expand', [ProductBundleController::class, 'expand'])
+        ->middleware('permission:product-catalog.template.view');
 
     Route::get('variants/{productVariantId}/images', [ProductVariantImageController::class, 'index'])
         ->middleware('permission:product-catalog.variant.view');
